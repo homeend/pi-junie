@@ -255,14 +255,17 @@ copy of the repository with a three-line test spec:
 - One review round on a branch with a planted fault, both reviewers at the same time from Claude Code: Opus as a
   sub-agent writing its report file, Sol through `scripts/feature review` (headless Pi). Both found the fault,
   both reports ended with a verdict that `status` read, and the worktree was left unchanged.
+- One implementer sub-agent and one fixer sub-agent from Claude Code, each started with the skill's prompt and
+  nothing more: each committed in the worktree and ended with the one status line; the fixer worked from two
+  review reports written by hand and wrote its reply file, after which `status` moved to round 2.
 - `status` for every outcome of a round (both approve, changes, a missing report, a report without a verdict,
   two fix rounds used), with report files written by hand.
 - `npm run check` and `npm test` on the branch that removed Cezar.
 
 Not tried:
 
-- The `implement-spec` skill end to end on a real spec: implementer and fixer sub-agents, a real fix round, the
-  ledger, and continuing in a new chat.
+- The `implement-spec` skill end to end on a real spec, in the real `<repository>.wt/` folder: several phases,
+  a fix round from real reviews, and continuing in a new chat from the ledger.
 - The skill in Pi. That the `@tintinweb/pi-subagents` plugin takes a model per sub-agent and runs two at once
   is from its README, not from a run.
 - A review that reaches the 30-minute limit.
