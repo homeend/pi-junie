@@ -48,7 +48,9 @@ The development agent loads Pi and pi-junie's own packages (`packages/*`) from i
 third-party plugins from its own Pi folder, at the versions in `scripts/dev-tools/pi-plugins.txt`. A change on
 `main` or in a worktree does not reach it, so a broken change cannot break the tool you fix it with. After a
 feature is merged and you trust it, `scripts/dev.sh agent update` moves the copy to the current `main` (or to a
-commit you name), and from then on you work with the new feature. `scripts/dev.sh agent` shows where it stands
+commit you name), and from then on you work with the new feature. Until then a merged command or tool is
+missing in `scripts/pi-jbai`; it says so on start when `main` has package changes its copy lacks, and so does
+`scripts/feature done`. `scripts/dev.sh agent` shows where it stands
 and prints an AIR entry (`pi-junie-stable`) for using the same agent in AIR. `scripts/pi-jbai --bare` is plain Pi
 with only the JetBrains AI provider, for when the development agent itself is broken.
 

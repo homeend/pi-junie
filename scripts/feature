@@ -255,6 +255,13 @@ cmd_done() {
   say "$spec is marked implemented ($(git rev-parse --short HEAD) on $base). Nothing is pushed."
   local wt; wt="$(worktree_of "$spec")"
   [[ -z "$wt" ]] || say "Its worktree is still there. Remove it with: git worktree remove $wt && git branch -d $(state_get "$spec" branch)"
+  local agent="$MAIN/.dev-tools/pi-junie" at
+  at="$(git -C "$agent" rev-parse HEAD 2>/dev/null || true)"
+  if [[ -n "$at" && "$(git -C "$MAIN" rev-list --count "$at..$base" -- packages package.json package-lock.json 2>/dev/null || echo 0)" -gt 0 ]]; then
+    say
+    say "The development agent (scripts/pi-jbai) still runs the copy at ${at:0:7}, without this feature."
+    say "To work with the feature there, run in $MAIN:  scripts/dev.sh agent update   and restart scripts/pi-jbai."
+  fi
 }
 
 # ---------------------------------------------------------------- the worktree and the reviews of a spec

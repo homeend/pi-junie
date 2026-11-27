@@ -125,3 +125,9 @@ Only after the hand test, and only when the user says "merge". Before you ask fo
 merge `main` into the branch if `main` moved, resolve conflicts there, run the checks of step 4 again. On
 "merge", in the main checkout: merge the branch, then `scripts/feature done <spec>`, then remove the worktree
 with the command it prints.
+
+The merge does not reach the development agent (`scripts/pi-jbai`): it runs a copy of the repository at a fixed
+commit. `scripts/feature done` says so when the copy lacks the merged package changes. End your report with it,
+as its own line and not inside a list of details: the feature is on `main`; to use it in `scripts/pi-jbai`, run
+`scripts/dev.sh agent update` in the main checkout and start `scripts/pi-jbai` again. Do not run it yourself:
+the owner decides when `main` is good enough for the tool they work with.
