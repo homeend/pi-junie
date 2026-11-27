@@ -1,5 +1,5 @@
 # Interactive run-details diagnostics plugin
-Status: approved
+Status: implemented
 
 ## TLDR
 Add `/run-details` to interactive plain Pi: a copyable, read-only report of the running process, installation, session and existing logging locations. A small own Pi package provides the collector and formatter; a dependent bridge change supplies AIR's front end. There is no headless command, model request, new log, or latch infrastructure.
