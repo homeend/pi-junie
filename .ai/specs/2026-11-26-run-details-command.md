@@ -1,6 +1,6 @@
 # Run details command (/run-details)
 
-Status: approved
+Status: implemented
 
 Type: Bridge change (packages/bridge)
 
