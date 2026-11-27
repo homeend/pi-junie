@@ -22,9 +22,23 @@ This command is **interactive TUI only**: collection and display require both `c
 `ctx.hasUI`. RPC (even with a UI), JSON, print and no-UI invocations are unsupported. The extension emits no
 diagnostic output for `pi -p "/run-details"`; it is not a headless report/export interface.
 
-**AIR is not supported by this package alone.** There is no bridge loading, command advertisement or ACP
-capability change here. AIR's front end is deferred to the dependent spec
-`.ai/specs/2026-11-27-air-run-details-command.md` (not included in this branch).
+## AIR adapter
+
+The bridge now bundles this package and provides its own `/run-details` command using the shared diagnostics
+exports, never the TUI handler. It advertises the command only when the bundled integration is available;
+`PI_AIR_RUN_DETAILS=0` opts out. Installing the package alone does not provide an AIR command or a new ACP
+capability. See the [bridge contract](../bridge/docs/spec.md#34-run-details-command).
+
+AIR receives one assistant-text report with the same groups plus the bridge's version/entry script, isolated
+state/agent directories, session metadata path and transcript root. It works before a provider or Pi model
+session exists and after session load, without creating a transcript or adding the report to Pi's model history.
+Application/wire destinations come from the bridge's startup configuration (the same sink when wire logging is
+enabled); file existence is refreshed at invocation. Missing host metadata stays unavailable. Prompt-log writer
+configuration uses the bridge's detected Junie Config metadata, not the environment flag alone.
+
+The AIR report includes full local paths, and AIR's normal conversation/wire history may retain it: review before
+sharing. This adapter does not enable headless Pi, RPC or JSON diagnostics. Offline bridge tests cover the wire
+contract and real package integration; attended AIR rendering and native-platform hand checks remain pending.
 
 ## Viewer and copying
 
@@ -76,6 +90,8 @@ all three OS branches; native Windows/macOS discovery and attended viewer behavi
 The command describes known configuration and file metadata; it never creates or opens a log to make a displayed
 path exist, scans log directories, or claims that a configured destination has an active writer.
 
+The following defaults describe the plain-Pi adapter; AIR supplies its own host metadata as described above.
+
 - Application log: `unavailable (not exposed by this host)` in plain Pi.
 - ACP wire log: `not applicable (CLI)`. Inheriting `PI_AIR_LOG` does not turn it into a CLI logger.
 - Prompt usage log: `disabled` unless the trimmed, case-insensitive value of `JUNIE_LOG_PROMPT_USAGE` is `true`.
@@ -97,9 +113,10 @@ formatting characters) are displayed as visible escapes. No environment/argument
 transcript contents or log contents are included. Only the optional verified CLI entry-script path is selected
 from the process arguments; parent command arguments are never queried.
 
-Settings: none. There are no diagnostic files, new logs, saved reports, session entries, configuration changes,
-network requests or working-directory changes. Closing the viewer removes its transient snapshot. Disabling or
-removing the extension leaves existing sessions and settings untouched.
+Settings: none in this package. The collector creates no diagnostic files, new logs, saved reports, session
+entries, configuration changes, network requests or working-directory changes. Closing the plain-Pi viewer
+removes its transient snapshot. AIR may retain its ordinary rendered assistant response in local history/logging,
+not Pi's model transcript. Disabling or removing the extension leaves existing sessions and settings untouched.
 
 ## Shared helpers and tests
 

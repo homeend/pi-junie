@@ -1,6 +1,6 @@
 # pi-junie: Pi as an ACP agent for JetBrains AIR
 
-Status: living spec, last updated 2026-11-23. Sections 1 and 6 record the original first milestone; everything
+Status: living spec, last updated 2026-11-27. Sections 1 and 6 record the original first milestone; everything
 else describes the current code. Paths are relative to `packages/bridge/`.
 
 ## 1. Goal
@@ -195,11 +195,13 @@ group ids (`proxy:<slot>`), `_meta` shapes and stop reasons.
   model's Pi thinking levels, `off` left out, recommended `medium`; absent for models without reasoning) and
   `brave_mode`. Each change answers with the full option list.
 - **Commands:** after `session/new` / resume / load the driver sends `available_commands_update` with the
-  session's `CommandInfo`s: `new` (AIR `commandAction: openNewSession`), `compact` (free-text instructions),
-  and every loaded skill as `$<skill>` with AIR's `_meta.jetbrains.air {kind: "skill", skillPath}`. A prompt
-  starting with `/name` or `$skill` (also `/skill:name`) is decoded into `PromptInput.command`; the bridge runs
-  `/compact` as Pi compaction ("nothing to compact yet" for short chats) and skills through Pi's own
-  `/skill:name args` invocation.
+  session's `CommandInfo`s: `new` (AIR `commandAction: openNewSession`), `plan` when available, `compact`
+  (free-text instructions), `stats` (aliases `usage`, `cost`, `credits`), `run-details` immediately after `stats`
+  when the bundled diagnostics integration is available, and every loaded skill as `$<skill>` with AIR's
+  `_meta.jetbrains.air {kind: "skill", skillPath}`. A prompt starting with `/name` or `$skill` (also `/skill:name`)
+  is decoded into `PromptInput.command`; the bridge runs `/compact` as Pi compaction ("nothing to compact yet"
+  for short chats), `/stats` as local usage text, `/run-details` as a read-only diagnostic report (§3.4), and skills
+  through Pi's own `/skill:name args` invocation.
 - **Steering (typing while Pi works)**, Junie's v1 contract: `initialize` advertises
   `_meta.steering.supported: true`, so AIR sends a message typed during a turn as `_session/steering
   {sessionId, prompt}` instead of queueing it. The driver asks the backend (`BackendSession.steer`):
@@ -210,8 +212,9 @@ group ids (`proxy:<slot>`), `_meta` shapes and stop reasons.
   - no turn (the turn ended meanwhile): the driver starts a new turn with it, answers `startedNewTurn`, and
     ends that turn with Junie's carrier, an empty `agent_message_chunk` with top-level
     `_meta.lastRequestComplete: true`. A `session/prompt` during that turn gets -32000, steering joins it.
-  - `/compact` (needs its own turn) or any message while `/compact` runs: -32602 with
-    `data.reason: "steering_turn_busy"`; AIR keeps the message and sends it when the turn is idle.
+  - A non-skill builtin such as `/compact`, `/stats` or enabled `/run-details` during a running turn, or any
+    message while a builtin command runs: -32602 with `data.reason: "steering_turn_busy"`; AIR keeps the message
+    and sends it when the turn is idle. No concurrent diagnostic probe is launched.
   - Unknown session: -32002.
 - **Tool events** (`src/pi/tools.ts`, ported from pi-acp, MIT) become neutral `ToolUpdate`s (title, kind,
   status, input, locations with the edit line, output text, edit/write diffs from a pre-execution snapshot).
@@ -316,10 +319,12 @@ that unlock each one:
   `event: content_block_delta` with an empty `data:`, "Could not parse Anthropic SSE event ...: Unexpected end of JSON
   input") is not in Pi's retryable errors, so it ended the turn. The bridge rewords it at `message_end` as "Stream was
   interrupted (...)", which Pi retries with its own policy (3 attempts, 2/4/8 s).
-- Built-in plugins: packages of this repository passed as `bundledPlugins` (main.ts) and loaded the same way. Today
+- Built-in plugins: packages of this repository passed as `bundledPlugins` (main.ts) and loaded the same way:
   Junie Config (`packages/junie-config`: Junie's settings from the environment; inert without them, records them in
-  the session as a `junie-config` custom entry and the startup log lists the ones set) and Junie Cost
-  (`packages/junie-cost`; `PI_AIR_JUNIE_COST=0` leaves it out).
+  the session as a `junie-config` custom entry and the startup log lists the ones set), Junie Cost
+  (`packages/junie-cost`; `PI_AIR_JUNIE_COST=0` leaves it out), and run-details (`packages/run-details`;
+  `PI_AIR_RUN_DETAILS=0` leaves it out). Run-details registers no tools; AIR uses its shared diagnostics exports,
+  not its guarded TUI command handler. The opt-outs are independent.
 - Welcome: a new chat (session/new only, not resume/load) opens with one `agent_message_chunk` from the agent,
   sent after the response: the Pi version and, for each known plugin (subagents, todo list, plan mode, web access,
   and Junie Cost as built in),
@@ -396,6 +401,80 @@ that unlock each one:
   through Exa's hosted MCP; keys and providers go in `~/.pi/agent/web-search.json`. Its TUI commands (`/websearch`,
   `/curator`, `/search`) are not offered; renamed tools (`toolNames` in its config) are not supported. In plan mode
   the plan-mode plugin blocks the web tools unless its `defaultPlanTools` lists them.
+
+### 3.4 Run-details command
+
+`/run-details` is a bridge builtin backed by `pi-junie-run-details/diagnostics`, not a generic front end for
+extension commands. Availability follows successful bundled-plugin detection/metadata for `pi-junie-run-details`.
+Installation or an environment flag alone is insufficient. The default composition root bundles it unless
+`PI_AIR_RUN_DETAILS=0`; an omitted/disabled or unreadable bundled package removes the command from both the
+advertised list and recognized builtins. Other text retains its normal handling, including provider/model
+requirements; disabled `/run-details` text is not a diagnostic command.
+
+The command source entry is `{name: "run-details", kind: "builtin", description: "Show process, session and logging
+details"}`, immediately after `stats`, with no alias or argument hint. The driver advertises it through ordinary
+`available_commands_update`; there is no new capability in `src/compat/features.ts`, command action, custom ACP
+method or diagnostic tool.
+
+**Dispatch and output.** A recognized invocation is handled beside `/stats`, before model/provider validation or
+Pi session creation. It returns one complete `agent_message_chunk` with a text content block, headed
+`Pi-junie run details`, followed by the shared Markdown groups `Process`, `Runtime`, `Locations`, `Session`, `Logs`.
+The original `session/prompt` response is `{"stopReason":"end_turn"}`. Nonempty arguments return only
+`Usage: /run-details` and end-turn, before process sampling, parent discovery or transcript lookup. Running turns
+use the existing busy response, not a simultaneous probe. There are no model/tool requests, login prerequisite,
+title generation or diagnostic transcript entries. The command works before the first model turn and after
+load/resume; it never calls `pi.prompt('/run-details')` or the package's TUI handler. stdout remains ACP NDJSON
+only; the report goes through the normal text sink.
+
+**Locations and identity.** The shared collector supplies process PID/parent executable/start estimate/uptime,
+platform/architecture, Node/Pi and diagnostics package version/location. It samples clock/PID once per report and
+bounds best-effort parent executable discovery to two seconds, with explicit unavailable fields on failure.
+The bridge supplies its configured runtime version and actual entry script separately from the package version,
+the effective bridge state directory, isolated active agent directory and current in-memory session ID/project
+cwd. `Process working directory` is the process cwd, not the session's `Project path`.
+
+`Session metadata file` is the store's actual `<effective-state>/sessions/<id>.json` path. A live session supplies
+its actual transcript location; a loaded/lazy session uses read-only path/header lookup, including when its
+current project cwd differs from the stored header. Diagnostics never creates a Pi session or opens a
+`SessionManager` to find the file (opening could migrate/rewrite it). Metadata-only file status distinguishes an
+existing transcript from a reserved/unwritten path (`not created yet`) or an unreadable path (`unavailable`);
+in-memory state is explicit. With no transcript, show `Transcript file: not created yet` plus the existing
+`Transcript root`, not a guessed JSONL filename or claimed per-session directory.
+
+**Logging truth.** `main.ts` captures the actual application sink and wire-enabled flag at startup and uses the
+pure `describeRunDetailsStartup` helper for both backend metadata and package bundling. Application logging is
+the resolved `PI_AIR_LOG` file, or `stderr` when the composition root has no file configured. Relative paths are
+resolved against the startup process cwd without changing the sink. Enabled wire logging uses that same sink;
+`PI_AIR_WIRE=0` reports `disabled`, never a fictitious separate wire-log filename. Later environment changes do
+not replace those captured logger facts. Custom embeddings that omit them show
+`unavailable (not supplied by host)`, not an assumed stderr destination.
+
+Each invocation refreshes configured file existence without opening/creating the file or claiming active writes.
+The optional prompt-usage log uses the shared resolver and existing convention
+`<effective JUNIE_HOME>/logs/log-prompt-<UTC date>-pid-<PID>.log`, with the same sampled UTC date/PID as the report.
+It is disabled unless `JUNIE_LOG_PROMPT_USAGE` is true (trimmed/case-insensitive); enabled destinations distinguish
+`exists`, `not created yet` and `existence unavailable`. Detected Junie Config metadata permits
+`writer host-configured`, not proof of activity; otherwise writer status remains unavailable. No historical log
+scan, new logger, latch or process registry is introduced.
+
+**Privacy, persistence and surfaces.** Values retain full local paths, including spaces/Markdown characters,
+with control characters escaped. No argv/environment dump, credentials, headers, prompts, transcript bodies or
+log contents are included. Review a report before sharing: full paths can disclose local usernames/projects,
+and AIR may retain the ordinary rendered response in its normal conversation/wire history. Diagnostics creates
+no files, logs, configuration or Pi transcript entries; normal host logging continues. Plain Pi's separate
+interactive viewer uses the same collector with different host metadata. Headless Pi, RPC and JSON diagnostics
+are unsupported; this bridge command does not change those guards.
+
+**Verification.** `test/run-details-replay.test.ts` focuses the existing sanitized `junie-hello` recording into
+advertisement → invocation → assistant text/end-turn, with both fake and real backends. `test/run-details.test.ts`
+uses the actual workspace package and shared collector, covering no-provider/new/loaded/live sessions,
+no diagnostic writes, changed project cwd, disabled/missing bundles, arguments/busy turns, tool-set stability,
+shared formatting, captured logger metadata and existence refresh. `test/run-details-host.test.ts` tests the
+side-effect-free startup helper without importing `main.ts`. The unchanged unbundled `test/pi-bridge.test.ts`
+replay still sends `/run-details` as ordinary model text to the fake proxy. Architecture tests keep the existing
+layer boundaries. These offline checks do not establish AIR rendering, path copying or native-platform hand
+results; the [AIR spec's hand check](../../../.ai/specs/2026-11-27-air-run-details-command.md#check-in-air) remains
+required before owner merge approval.
 
 ## 4. Testing: replay simulator
 
