@@ -248,4 +248,22 @@ process.
 
 ## Not tried yet
 
-@@NOTTRIED@@
+The Cezar-based version of step 5 was replaced on 27 November 2026. What was run of the new one, in a throwaway
+copy of the repository with a three-line test spec:
+
+- `scripts/feature approve`, `start` (worktree, branch, dependencies), `list` and `status`.
+- One review round on a branch with a planted fault, both reviewers at the same time from Claude Code: Opus as a
+  sub-agent writing its report file, Sol through `scripts/feature review` (headless Pi). Both found the fault,
+  both reports ended with a verdict that `status` read, and the worktree was left unchanged.
+- `status` for every outcome of a round (both approve, changes, a missing report, a report without a verdict,
+  two fix rounds used), with report files written by hand.
+- `npm run check` and `npm test` on the branch that removed Cezar.
+
+Not tried:
+
+- The `implement-spec` skill end to end on a real spec: implementer and fixer sub-agents, a real fix round, the
+  ledger, and continuing in a new chat.
+- The skill in Pi. That the `@tintinweb/pi-subagents` plugin takes a model per sub-agent and runs two at once
+  is from its README, not from a run.
+- A review that reaches the 30-minute limit.
+- `scripts/dev.sh setup` on a fresh clone after Cezar left the tools' lockfile.

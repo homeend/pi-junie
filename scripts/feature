@@ -222,7 +222,10 @@ cmd_approve() {
   base="$(base_branch)"
   branch="$(git rev-parse --abbrev-ref HEAD)"
   [[ "$branch" == "$base" ]] || die "approve specs on $base (you are on $branch): the spec's worktree starts from $base"
-  [[ "$(spec_status "$spec")" != rejected ]] || die "$spec is rejected; set its Status line back to draft first"
+  case "$(spec_status "$spec")" in
+    rejected)    die "$spec is rejected; set its Status line back to draft first" ;;
+    implemented) die "$spec is already implemented" ;;
+  esac
   check_deps "$spec"
 
   set_status "$spec" approved
