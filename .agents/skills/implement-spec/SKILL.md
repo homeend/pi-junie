@@ -99,7 +99,9 @@ At most two. One fresh sub-agent with this prompt and nothing more:
 > Spec: `<spec path>`. Round: `<n>`. Reports: `<files>/review-<n>-<a>.md`, `<files>/review-<n>-<b>.md`.
 > Files folder: `<files>`.
 
-It writes `<files>/fix-reply-<n>.md`. Then step 4 (checks) and step 5 (both reviewers again, now round n+1).
+It writes `<files>/fix-reply-<n>.md`; the round counts from that file. Check that it exists. If it does not,
+send the fixer back once for it; if it is still missing, stop and tell the user. Then step 4 (checks) and
+step 5 (both reviewers again, now round n+1).
 
 ## 7. Report and hand over
 

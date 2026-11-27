@@ -18,7 +18,7 @@ time limit of at least ten minutes, or run them in the background and wait.
   "Many features from one document" at the end. Text about one feature that merely mentions a file is one item.
 - **Called with text:** that text is the item. Go to step 2.
 - **Called without text:** run `scripts/feature list`.
-  - If it lists specs that are not `rejected`, not `implemented` and not queued, show them and ask whether to continue one of them
+  - If it lists specs that are not `rejected`, not `implemented` and not in work, show them and ask whether to continue one of them
     or start something new. To continue a spec: if it has open questions (drafts made from a document do), ask
     the user those first, all in one message, and update the spec with the answers. Then go to step 4, or to
     step 5 if its last audit says APPROVED.

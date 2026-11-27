@@ -40,7 +40,7 @@ Facts that decide a design, with their source:
    Pi, a bridge change for AIR). Then there are two specs, plugin first, and both:
    - share one requirements list: it lives in the first spec; the second refers to its R-numbers and adds only
      its own;
-   - say `Depends on: <spec path>` under `Status:` in the second spec. `scripts/feature queue` refuses it until
+   - say `Depends on: <spec path>` under `Status:` in the second spec. `scripts/feature approve` refuses it until
      the first spec is `implemented` (set by `scripts/feature done <spec>` after its merge); `scripts/feature list`
      shows the link;
    - say, in the first spec, what the user has after it alone, as one line under the surface table: "After this

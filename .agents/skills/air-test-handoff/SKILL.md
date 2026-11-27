@@ -26,7 +26,7 @@ The AIR steps (2 to 5) apply only when the spec has a "Check in AIR" section.
 
 ## Steps
 
-1. **Preconditions.** In the branch's worktree: `npm run check` and `npm test` pass, and the second review has no
+1. **Preconditions.** In the branch's worktree: `npm run check` and `npm test` pass, and the reviews have no
    open blocker. `scripts/feature status <spec>` names the reviews of the last round
    (`review-<round>-<reviewer>.md` in `.ai/runs/<spec name>/` of the main checkout): both must end in
    `VERDICT: APPROVED`, or the user accepted the branch as it is when the `implement-spec` skill reported it.
