@@ -42,11 +42,13 @@ AIR.
 | Changed-file reports | Bridge (from edit/write/bash tool results) | Not yet |
 | Prompt suggestions | Bridge (no usable plugin: the only ones are TUI ghost text) | Not yet |
 | Usage and cost | Pi core (message usage) + junie-config (`usage.ts`) + bridge | Done: `usage_update` with the chat's cost from its transcript (continues after a restart, Junie Cost's summaries included, Junie Lite free), cost on session list rows, Junie's `/stats` (`/usage`, `/cost`, `/credits`) per model and per prompt in credits, `JUNIE_LOG_PROMPT_USAGE` log. Turn cost in AIR's chat needs AIR: it shows it only for agents declaring `showsTurnCost` (Claude) with `air.sessions.turn.cost` on |
+| Run details | Own Pi plugin: `pi-junie-run-details` (shared collector + TUI viewer); bridge adapter pending | Interactive CLI implementation only: `/run-details`, no credentials/model request or diagnostic files. Headless/RPC/JSON unsupported. AIR is **not supported yet**: loading, command and presentation await the dependent spec `.ai/specs/2026-11-27-air-run-details-command.md` (not shipped here). Interactive hand checks pending; see the [package README](../packages/run-details/README.md). |
 
-**Count**: of 25 features, 4 come from Pi plugins (subagents done; goal, plan/todo, optional permission rules), 9 are
+**Source breakdown (original 25-feature comparison)**: 4 come from Pi plugins (subagents done; goal, plan/todo, optional permission rules), 9 are
 Pi core with a bridge mapping, and the rest are protocol work the bridge must do anyway (ACP shapes, IDE proxy,
 presentation). Plugins matter most for *agent behaviour* (subagents, goals, plans); most AIR features are
-*presentation* of things Pi already does.
+*presentation* of things Pi already does. The added run-details row tracks a CLI-only prerequisite, not another
+implemented AIR feature.
 
 ## Per feature
 

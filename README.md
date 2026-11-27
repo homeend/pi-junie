@@ -64,6 +64,22 @@ for now. `PI_AIR_JUNIE_COST=0` leaves it out.
 - Pi state for the bridge is kept apart from your `~/.pi/agent` (in `~/.pi/pi-junie/`), so your own Pi
   logins are never sent to AIR's proxy.
 
+## Plain Pi interactive commands
+
+The workspace also contains plugins that work without AIR. From the repository root, after installing dependencies:
+
+```bash
+pi -e ./packages/plugin-manager   # /plugins: enable or disable installed Pi packages
+pi -e ./packages/run-details      # /run-details: read-only process/session/log-location snapshot
+```
+
+`/run-details` takes no arguments and opens a scrollable viewer: Up/Down, PageUp/PageDown, Home/End; Esc closes it.
+Copy with Pi's existing selection/copy in fullscreen mode or the terminal's native selection in regular mode.
+It needs no model credentials, creates no diagnostic files/logs, and shows full local paths: review before sharing.
+It is TUI-only; `pi -p "/run-details"`, RPC and JSON are not diagnostic interfaces. This package alone adds nothing
+in AIR; that front end awaits the dependent spec `.ai/specs/2026-11-27-air-run-details-command.md` (not shipped here).
+See [Run details](packages/run-details/README.md) for fields, truthful logging states and copying limitations.
+
 ## Layout
 
 ```
@@ -83,6 +99,7 @@ packages/junie-cost/       Junie Cost, built-in plugin (copy of junie-pi's packa
 packages/junie-config/     Junie Config, built-in plugin: Junie's settings, keys and model profiles applied to Pi
 packages/jetbrains-ai/     JetBrains AI provider (copy of junie-pi's package), used with JUNIE_API_KEY
 packages/plugin-manager/   /plugins for Pi in the terminal: switch installed Pi packages on and off from inside Pi
+packages/run-details/      /run-details for interactive Pi: transient diagnostics; shared collector, AIR front end pending
 ```
 
 ## Developing

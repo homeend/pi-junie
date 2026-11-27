@@ -110,10 +110,10 @@ svg .c-ide { fill: var(--ide); } svg .c-bridge { fill: var(--bridge); } svg .c-p
 
 <main>
 	<header style="display:grid;gap:.8rem">
-		<div class="eyebrow">Architecture · state of 2026-11-23</div>
+		<div class="eyebrow">Architecture · package inventory updated 2026-11-27</div>
 		<h1>pi-junie</h1>
 		<p class="lede">Pi, the open coding agent, runs in-process as an ACP v1 agent of JetBrains AIR. A bridge translates between AIR's protocol and Pi's SDK; Junie's behavior (models, Default group, Eco, cost savings, configuration, changed-file reports) is added around it as Pi plugins. Pi itself is never modified.</p>
-		<div class="facts"><span><b>5</b> packages</span><span><b>~10k</b> lines of TypeScript</span><span><b>185</b> offline tests</span><span><b>Pi 1.5.2</b> SDK</span><span><b>ACP v1</b> + AIR <code>_meta</code></span></div>
+		<div class="facts"><span><b>6</b> packages</span><span><b>~10k</b> lines of TypeScript</span><span><b>240</b> offline tests</span><span><b>Pi 1.5.2</b> SDK</span><span><b>ACP v1</b> + AIR <code>_meta</code></span></div>
 	</header>
 
 	<section>
@@ -227,6 +227,7 @@ svg .c-ide { fill: var(--ide); } svg .c-bridge { fill: var(--bridge); } svg .c-p
 				<tr><td><code>junie-config</code></td><td>Junie's configuration for Pi: settings from the environment, keys, model choice, custom profiles, step limit, project structure, request options, usage and cost maths, prompt usage log.</td><td>Built into the bridge; inert without Junie settings</td></tr>
 				<tr><td><code>jetbrains-ai</code></td><td>JetBrains AI provider: Junie's catalog through Ingrazzio, browser login or Junie API key. Copy of junie-pi's.</td><td>The bridge when <code>JUNIE_API_KEY</code> is set; terminal Pi via <code>pi install</code></td></tr>
 				<tr><td><code>plugin-manager</code></td><td><code>/plugins</code>: switch installed Pi packages on and off from inside Pi.</td><td>Terminal Pi via <code>pi install</code></td></tr>
+				<tr><td><code>run-details</code></td><td><code>/run-details</code>: transient read-only process, installation, session and log-location viewer; shared UI-independent collector/formatter. No new logs or diagnostic state.</td><td>Interactive terminal Pi via <code>pi -e ./packages/run-details</code>. No headless output; AIR front end pending the dependent bridge spec.</td></tr>
 			</tbody>
 		</table></div>
 	</section>
@@ -343,8 +344,8 @@ svg .c-ide { fill: var(--ide); } svg .c-bridge { fill: var(--bridge); } svg .c-p
 
 	<section>
 		<h2>Testing</h2>
-		<p class="prose">All tests run offline: a fake LLM proxy speaks the vendor listings and Anthropic's streaming format (including a broken stream), a memory wire stands in for AIR, and fixtures extracted from real Junie ↔ AIR recordings are replayed against the bridge. Live checks happen by hand in AIR after each commit.</p>
-		<div class="chips"><span class="chip">bridge 155</span><span class="chip">junie-config 23</span><span class="chip">junie-cost 4</span><span class="chip">plugin-manager 4</span><span class="chip">architecture boundaries</span></div>
+		<p class="prose">All tests run offline: a fake LLM proxy speaks the vendor listings and Anthropic's streaming format (including a broken stream), a memory wire stands in for AIR, and fixtures extracted from real Junie ↔ AIR recordings are replayed against the bridge. Workspace verification: 240 tests passed, with one optional real-plugin bridge test skipped; all six packages type-check. Live checks happen by hand on each feature's supported surfaces. Run details needs fullscreen/regular Pi selection and copy checks, not AIR testing at this stage.</p>
+		<div class="chips"><span class="chip">bridge 155 (+1 skipped)</span><span class="chip">junie-config 23</span><span class="chip">junie-cost 4</span><span class="chip">plugin-manager 4</span><span class="chip">run-details 54</span><span class="chip">jetbrains-ai: type-check only</span><span class="chip">architecture boundaries (5, included in bridge)</span></div>
 	</section>
 
 	<section>
