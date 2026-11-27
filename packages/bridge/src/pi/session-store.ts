@@ -4,7 +4,7 @@ import type { ApprovalMode } from "../core/types.ts";
 //   <id>.json        our metadata (cwd, selected model, timestamps)
 //   pi/<...>.jsonl   Pi's own transcript (SessionManager, created with the same id)
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import type { ModelRef } from "../core/types.ts";
@@ -49,12 +49,12 @@ export class SessionStore {
 	}
 
 	save(meta: SessionMeta): void {
-		writeFileSync(this.metaPath(meta.id), `${JSON.stringify({ ...meta, updatedAt: new Date().toISOString() }, null, 2)}\n`);
+		writeFileSync(this.metadataPath(meta.id), `${JSON.stringify({ ...meta, updatedAt: new Date().toISOString() }, null, 2)}\n`);
 	}
 
 	load(id: string): SessionMeta | undefined {
 		if (!SessionStore.isValidId(id)) return undefined;
-		const path = this.metaPath(id);
+		const path = this.metadataPath(id);
 		if (!existsSync(path)) return undefined;
 		return JSON.parse(readFileSync(path, "utf8")) as SessionMeta;
 	}
@@ -71,6 +71,12 @@ export class SessionStore {
 			}
 		}
 		return metas.sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
+	}
+
+	/** Finds a path only: never opens a SessionManager (which can migrate/rewrite transcripts). */
+	transcriptPath(id: string, cwd: string): string | undefined {
+		if (!SessionStore.isValidId(id)) throw new Error("invalid session id");
+		return SessionManager.findById(cwd, id, this.piDir) ?? this.findTranscript(id, true);
 	}
 
 	/** Pi's transcript for this session: reopened if it exists, otherwise a new file-backed session with the same id. */
@@ -92,24 +98,44 @@ export class SessionStore {
 	}
 
 	/** The transcript file of a session, whatever cwd its header names (a session resumed elsewhere). */
-	private findTranscript(id: string): string | undefined {
+	private findTranscript(id: string, failOnUnreadable = false): string | undefined {
+		let unreadable = false;
 		for (const name of readdirSync(this.piDir)) {
 			if (!name.endsWith(".jsonl")) continue;
 			const path = join(this.piDir, name);
 			try {
-				const header = JSON.parse(readFileSync(path, "utf8").split("\n", 1)[0]) as { type?: string; id?: string };
+				const header = transcriptHeader(path);
 				if (header.type === "session" && header.id === id) return path;
 			} catch {
-				// unreadable: not ours
+				unreadable = true;
 			}
 		}
+		if (failOnUnreadable && unreadable) throw new Error("transcript discovery unavailable");
 		return undefined;
 	}
 
-	private metaPath(id: string): string {
+	/** The actual bridge metadata path, without loading or creating it. */
+	metadataPath(id: string): string {
 		if (!SessionStore.isValidId(id)) throw new Error(`invalid session id ${id}`);
 		return join(this.dir, `${id}.json`);
 	}
+}
+
+// Fallback for a resumed project's changed cwd. Parse only the header, never load/migrate transcript entries.
+function transcriptHeader(path: string): { type?: string; id?: string } {
+	const fd = openSync(path, "r");
+	try {
+		const buffer = Buffer.alloc(1024);
+		const parts: Buffer[] = [];
+		for (let size = 0; size < 64 * 1024;) {
+			const length = readSync(fd, buffer, 0, buffer.length, null);
+			const newline = buffer.subarray(0, length).indexOf(10);
+			parts.push(Buffer.from(buffer.subarray(0, newline < 0 ? length : newline)));
+			if (newline >= 0 || !length) return JSON.parse(Buffer.concat(parts).toString("utf8")) as { type?: string; id?: string };
+			size += length;
+		}
+		throw new Error("transcript header too large");
+	} finally { closeSync(fd); }
 }
 
 /** Opens an existing Pi transcript read-only, or undefined when the session never prompted. */

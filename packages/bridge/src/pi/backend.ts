@@ -3,7 +3,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { type Api, type AssistantMessage, isContextOverflow, type Model } from "@earendil-works/pi-ai";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
@@ -26,6 +26,7 @@ import { ECO_MODELS, ECO_PROVIDER, ecoRoute, IMPLEMENTATION_MODEL_IDS, registerE
 import { profileModelId, profileProvider } from "pi-junie-config/profile-provider";
 import type { JunieProfile } from "pi-junie-config/profiles";
 import { jetbrainsAiProvider } from "pi-junie-jetbrains-ai";
+import { collectRunDetails, formatRunDetails, resolvePromptUsageLog, sampleRunDetailsProcess, type DetailValue, type RunDetailsDeps, type RunDetailsHost } from "pi-junie-run-details/diagnostics";
 import { bridgeProviderId, CUSTOM_MODELS_GROUP, DEFAULT_MODEL, JETBRAINS_AI_GROUP, joinBaseUrl, keyAuthHeaders, SLOTS, type SlotDefinition, VENDOR_ROUTES, vertexBaseUrl } from "./catalog.ts";
 import { openPiTranscript, type SessionMeta, SessionStore } from "./session-store.ts";
 import { retryBrokenStreams } from "./stream-errors.ts";
@@ -86,6 +87,10 @@ export interface PiBackendOptions {
 	phaseHold?: PhaseSplitterOptions;
 	/** The user's Pi agent dir, searched for plugins installed with `pi install` (see plugins.ts). Unset: no plugins. */
 	piAgentDir?: string;
+	/** Captured composition-root identity/logger facts. Omitted metadata is explicitly unavailable. */
+	runDetailsHost?: { entrypoint?: string; logs: Pick<RunDetailsHost["logs"], "application" | "acpWire"> };
+	/** Deterministic diagnostics overrides; production uses the shared package's defaults. */
+	runDetailsDeps?: Partial<RunDetailsDeps>;
 	/** Open new sessions with a welcome message (Pi version, plugin availability). Default false. */
 	welcome?: boolean;
 }
@@ -120,9 +125,13 @@ export class PiBackend implements AgentBackend {
 	readonly phaseHold?: PhaseSplitterOptions;
 	private readonly plugins: DetectedPlugin[];
 	private readonly showWelcome: boolean;
+	private readonly runDetailsHost?: PiBackendOptions["runDetailsHost"];
+	private readonly runDetailsDeps?: Partial<RunDetailsDeps>;
+	private readonly stateDir: string;
 
 	private constructor(runtime: ModelRuntime, stateDir: string, options: PiBackendOptions) {
 		this.runtime = runtime;
+		this.stateDir = stateDir;
 		this.store = new SessionStore(stateDir);
 		this.ecoChoicesFile = join(stateDir, "eco.json");
 		try {
@@ -150,6 +159,8 @@ export class PiBackend implements AgentBackend {
 			process.env.PI_CODING_AGENT_SESSION_DIR = join(stateDir, "subagents");
 			this.log.info(`subagent transcripts go to ${process.env.PI_CODING_AGENT_SESSION_DIR}`);
 		}
+		this.runDetailsHost = options.runDetailsHost;
+		this.runDetailsDeps = options.runDetailsDeps;
 		this.showWelcome = options.welcome ?? false;
 		this.junieModel = options.junie?.model ?? {};
 		if (options.junie?.credentials) this.useJunieCredentials(options.junie.credentials, options.junie.vendorBaseUrls ?? {});
@@ -159,7 +170,7 @@ export class PiBackend implements AgentBackend {
 	}
 
 	static async create(options: PiBackendOptions = {}): Promise<PiBackend> {
-		const stateDir = options.stateDir ?? join(homedir(), ".pi", "pi-junie");
+		const stateDir = resolve(options.stateDir ?? join(homedir(), ".pi", "pi-junie"));
 		// Isolated credentials/models: the user's own Pi logins are never loaded, so they can't reach the proxy.
 		const runtime = await ModelRuntime.create({ authPath: join(stateDir, "auth.json"), modelsPath: null, modelsStorePath: join(stateDir, "models-store.json") });
 		return new PiBackend(runtime, stateDir, options);
@@ -735,6 +746,46 @@ export class PiBackend implements AgentBackend {
 		return session;
 	}
 
+	/** Availability follows successful bundled-plugin detection, never installation/environment alone. */
+	runDetailsAvailable(): boolean {
+		return has(this.plugins, "pi-junie-run-details");
+	}
+
+	/** Read-only adapter: no model resolution, Pi session creation/opening, or diagnostic persistence. */
+	async runDetailsReport(meta: SessionMeta, manager?: AgentSession["sessionManager"]): Promise<string> {
+		const sample = (this.runDetailsDeps?.sampleProcess ?? sampleRunDetailsProcess)();
+		let transcriptFile: DetailValue;
+		let transcriptDirectory: DetailValue;
+		try {
+			const file = manager ? manager.getSessionFile() : this.store.transcriptPath(meta.id, meta.cwd);
+			transcriptFile = file ? { state: "known", value: file } : { state: manager ? "in-memory" : "not-created" };
+			// getSessionDir() may be a future /new destination; the actual transcript's containing path wins.
+			transcriptDirectory = file ? { state: "known", value: dirname(file) } : { ...transcriptFile };
+		} catch {
+			transcriptFile = { state: "unavailable", reason: "metadata unavailable" };
+			transcriptDirectory = { ...transcriptFile };
+		}
+		const unavailable = { configuration: "unknown", existence: "unavailable", writer: "unknown", reason: "not supplied by host" } as const;
+		const snapshot = await collectRunDetails({
+			surface: "air", name: "Pi-junie bridge", version: { state: "known", value: this.version },
+			entrypoint: this.runDetailsHost?.entrypoint ? { state: "known", value: this.runDetailsHost.entrypoint } : { state: "unavailable" },
+			projectPath: meta.cwd, agentDirectory: this.agentDir, bridgeStateDirectory: this.stateDir,
+			session: {
+				id: meta.id, metadataFile: this.store.metadataPath(meta.id), transcriptFile, transcriptDirectory, transcriptRoot: this.store.piDir,
+			},
+			logs: {
+				application: this.runDetailsHost?.logs.application ?? unavailable,
+				acpWire: this.runDetailsHost?.logs.acpWire ?? unavailable,
+				promptUsage: resolvePromptUsageLog({
+					enabled: process.env.JUNIE_LOG_PROMPT_USAGE?.trim().toLowerCase() === "true",
+					junieHome: resolve(sample.cwd, process.env.JUNIE_HOME?.trim() || join(homedir(), ".junie")),
+					nowMs: sample.nowMs, pid: sample.pid, writerKnown: has(this.plugins, "pi-junie-config"),
+				}, this.runDetailsDeps?.fileStatus ? { fileStatus: this.runDetailsDeps.fileStatus } : undefined),
+			},
+		}, { ...this.runDetailsDeps, sampleProcess: () => sample });
+		return formatRunDetails(snapshot, { format: "markdown" });
+	}
+
 	/** The plan-mode plugin is loaded. */
 	planModeAvailable(): boolean {
 		return has(this.plugins, PLAN_MODE_PLUGIN);
@@ -891,6 +942,7 @@ class PiSession implements BackendSession {
 				: []),
 			{ name: "compact", description: "Summarize the conversation so far to free up context", hint: "optional instructions for the summary", kind: "builtin" },
 			{ name: "stats", description: "Tokens and cost of this chat: per model and per prompt", kind: "builtin", aliases: ["usage", "cost", "credits"] },
+			...(this.backend.runDetailsAvailable() ? [{ name: "run-details", description: "Show process, session and logging details", kind: "builtin" } satisfies CommandInfo] : []),
 			...resourceLoader.getSkills().skills.map(
 				(sk): CommandInfo => ({ name: sk.name, description: sk.description, hint: "optional task for the skill", kind: "skill", skillPath: sk.filePath }),
 			),
@@ -1253,6 +1305,11 @@ class PiSession implements BackendSession {
 		if (command?.name === "stats") {
 			this.enterPhase("command");
 			sink({ kind: "text", delta: this.statsReport() });
+			return { stop: "end_turn" };
+		}
+		if (command?.name === "run-details" && this.backend.runDetailsAvailable()) {
+			this.enterPhase("command");
+			sink({ kind: "text", delta: command.args.length ? "Usage: /run-details" : await this.backend.runDetailsReport(this.meta, this.pi?.sessionManager) });
 			return { stop: "end_turn" };
 		}
 		// A skill command runs through Pi's own skill invocation (loads SKILL.md, appends the task).
