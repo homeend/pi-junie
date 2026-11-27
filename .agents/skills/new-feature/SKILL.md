@@ -1,16 +1,15 @@
 ---
 name: new-feature
-description: Use when the user wants to add or change a feature of pi-junie, or to continue one, e.g. "new feature", "add goal mode", "support plugin X", "change the bridge so that…", the skill called with no text, or the skill pointed at a document that lists many features ("draft specs for everything in docs/x.md"). Runs the whole start of the process in this chat - questions to the user, the spec, up to three audits by a model from another family, the user's approval - and then starts the task in Cezar.
+description: Use when the user wants to add or change a feature of pi-junie, or to continue one, e.g. "new feature", "add goal mode", "support plugin X", "change the bridge so that…", the skill called with no text, or the skill pointed at a document that lists many features ("draft specs for everything in docs/x.md"). Runs the whole start of the process in this chat - questions to the user, the spec, up to three audits by a model from another family, the user's approval - and then hands the approved spec to the implement-spec skill.
 ---
 
 # New feature
 
 The entry point of this repository's development process (`docs/development.md`). You are the writer: you talk
-to the user, write the spec and revise it. A second model audits it. The skill goes on after the task is in
-Cezar's queue: it follows the task and reports the reviews' verdicts (step 7). It ends at the hand test, or when
-the user stops it.
+to the user, write the spec and revise it. A second model audits it. After the user's approval the `implement-spec` skill
+takes over (step 6): sub-agents implement and review the spec in its own worktree.
 
-`scripts/feature` does the parts that need another model or Cezar. Its commands can take minutes: give them a
+`scripts/feature` does the parts that need another model. Its commands can take minutes: give them a
 time limit of at least ten minutes, or run them in the background and wait.
 
 ## 1. What to work on
@@ -99,65 +98,33 @@ the user plainly which findings are open and that the last revision was not audi
 ## 5. The user approves
 
 Show the user: the spec's path and type, a summary in a few lines, the verdict of the last audit with its path,
-and the open questions that remain. Ask one question: start the task, change something, or stop here.
+and the open questions that remain. Ask one question: approve and implement, change something, or stop here.
 
 - **Change something:** revise; if the change is more than wording, audit again if an audit is left.
 - **Stop here:** leave the spec as a draft, or run `scripts/feature reject <spec>` if they reject it. Done.
 
-## 6. Start the task
+## 6. Approve and implement
 
 Only after the user said to start:
 
 ```bash
-scripts/feature queue <spec>
+scripts/feature approve <spec>
 ```
 
-This sets `Status: approved`, commits that one file on `main` and creates a Cezar task with the workflow
-`feature-from-spec`. Cezar then makes the worktree, implements, runs the checks, reviews, and has Opus and Sol review
-through Pi. Each of them ends with a verdict; "changes" sends the task back to the implementer, for at most two
-rounds. It stops at its review gate, or earlier with a question to the user when the reviews are still not clean.
+This sets `Status: approved` and commits that one file on `main`. Then use the `implement-spec` skill with the
+spec's path, in this chat: it makes the worktree, has sub-agents implement, runs the checks, has two reviewers
+on different models review at the same time, and ends at the hand test. This skill is done.
 
-- If the script says Cezar is not running, pass on the two commands it prints and stop; do not start Cezar.
-- Tell the user the task id and where to watch it, then go on with step 7.
-- A spec with `Depends on: <spec>` is queued only after that spec is merged and marked with
+- A spec with `Depends on: <spec>` is approved only after that spec is merged and marked with
   `scripts/feature done <spec>`; the script refuses it before. Say so and stop.
-
-## 7. Follow the task
-
-A queued task is not a finished feature. Stay with it, or pick it up when the user asks how it is going:
-
-```bash
-scripts/feature wait <spec>      # blocks until the task stops; exit 4 = still running, run it again
-scripts/feature status <spec>    # the same report without waiting
-```
-
-A task takes an hour or more. Give `wait` a timeout of 30 minutes and call it again while it exits with 4; if
-your tool cannot wait that long, tell the user to ask you again later and stop.
-
-When it stops, read the files the report names (the two second reviews, the implementer's reply,
-`for-the-owner.md`) and tell the user, in this order:
-
-1. Each reviewer's verdict, and every open blocker and major in one line each.
-2. What only they can decide or do: the "For the owner" items and every deviation from the spec.
-3. The next step the report gives.
-
-Then, by what the report says:
-
-- **Both second reviews approve:** offer the `air-test-handoff` skill (hand checks in AIR and in plain Pi), then
-  their "merge". After the merge run `scripts/feature done <spec>` on `main`, so a spec that depends on this one
-  can be queued.
-- **Not clean, or Cezar asks the owner a question:** the workflow has already used its two fix rounds, or a
-  reviewer failed. Do not hand over for testing. The user decides: accept the branch as it is, or send it back.
-  On their word, write their decisions to a file and run `scripts/feature fix <spec> --note <file>`; then
-  `wait` again, and after the fix `scripts/dev.sh review <spec>` in the task's worktree for a fresh second review.
-- **Failed:** say which step failed and quote its error. Do not repair the branch yourself: only Cezar's
-  implementer edits it.
+- If this chat is already long, tell the user that `implement-spec <spec>` in a new chat does the same, and let
+  them choose.
 
 ## Many features from one document
 
 For a document that describes many features. The aim is a set of draft specs, made without filling this session
 with the document: you survey, the user picks, sub-agents draft. No questions to the user per feature, no audits,
-no tasks started; each draft later goes through steps 1 to 7 on its own.
+no tasks started; each draft later goes through steps 1 to 6 on its own.
 
 1. **Survey, cheaply.** Do not read the whole document. List its headings with their line numbers
    (`grep -n '^#' <file>`), and read `docs/air-pi-feature-map.md`. From those two, make a table of the document's
@@ -188,7 +155,7 @@ no tasks started; each draft later goes through steps 1 to 7 on its own.
 ## Rules
 
 - You edit only the spec, your reply files and the survey file. No implementation and no branch in this skill; the only commit is
-  the one `scripts/feature queue` makes after the user's approval.
+  the one `scripts/feature approve` makes after the user's approval.
 - The reviewer reports and changes nothing; you do not edit its audits.
 - Never copy keys, tokens, headers or home paths out of `acp-examples/` into a spec.
 - If the request is a bug rather than a feature, say so and use `om-troubleshooter` instead.

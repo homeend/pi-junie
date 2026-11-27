@@ -87,12 +87,11 @@ packages/plugin-manager/   /plugins for Pi in the terminal: switch installed Pi 
 
 ## Developing
 
-To work on pi-junie with the agent process (specs, audits, Cezar), from a fresh checkout:
+To work on pi-junie with the agent process (specs, audits, sub-agents), from a fresh checkout:
 
 1. **Tools on the machine:** Node 22.19 or newer with npm (for example `nvm install 24`), git, jq, curl and bash.
-   On Windows, use WSL: the scripts are bash and have only been run there. Claude Code is needed for Cezar's
-   implementation step.
-2. **Set up:** `scripts/dev.sh setup`. It installs the dependencies, the skills, Cezar, the links for Claude
+   On Windows, use WSL: the scripts are bash and have only been run there.
+2. **Set up:** `scripts/dev.sh setup`. It installs the dependencies, the skills, the links for Claude
    Code and Pi, and the development agent (a separate copy of pi-junie with its plugins, to work with) into
    git-ignored folders of the checkout, all at fixed versions. `scripts/dev.sh check` shows
    what is there without changing anything.
@@ -100,8 +99,8 @@ To work on pi-junie with the agent process (specs, audits, Cezar), from a fresh 
    `~/.config/pi-junie/env`, mode 600.
 4. **Start a feature:** `scripts/pi-jbai`, pick a `jetbrains-ai/...` model with `/model`, then
    `/skill:new-feature <what you want>`. In Claude Code: `/new-feature <what you want>`.
-5. **For the implementation step:** `scripts/dev.sh cezar projects add .` once, then `scripts/dev.sh cezar` in a
-   second terminal.
+5. **The implementation step** needs nothing more: after you approve the spec, the `implement-spec` skill runs
+   in the same chat, with sub-agents, in a worktree next to the checkout.
 
 The whole flow is in [docs/development.md](docs/development.md). The package manager is npm.
 

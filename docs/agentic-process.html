@@ -98,6 +98,7 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; }
 </header>
 <main>
 
+<p><strong>27 November 2026: Cezar was removed.</strong> Implementation and review are now run from the chat by the <code>implement-spec</code> skill with sub-agents, in a worktree per spec; see <a href="development.md">development.md</a>. Everything below about Cezar (sections 4, 6, 8 and 11, the workflow file, <code>scripts/dev.sh cezar</code>, <code>scripts/feature queue</code>) describes the first version and is kept as the record of what was decided and tried then.</p>
 <h2>1. Summary</h2>
 <ul>
 <li><strong>The reusable part is the process shape, plus about a dozen skills.</strong> Open Mercato runs a spec-driven pipeline: requirements → spec with questions → review by a second model → agent implementation in a worktree with a safety net → review → human test → human merge. That shape fits pi-junie almost unchanged.</li>

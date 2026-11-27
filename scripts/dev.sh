@@ -6,9 +6,7 @@
 #   scripts/dev.sh check                report what is installed; changes nothing
 #   scripts/dev.sh agent [update [ref]] the development agent (what scripts/pi-jbai runs): show it, or move it to main / a commit
 #   scripts/dev.sh worktree [dir]       prepare a task worktree (dependencies + skills); default: current dir
-#   scripts/dev.sh cezar [args]         start Cezar's local cockpit (http://127.0.0.1:4321), or run a cezar command
 #   scripts/dev.sh audit <spec>         spec audit by a second model, headless Pi (default: Sol)
-#   scripts/dev.sh review [spec]        second review of the current branch, headless Pi (default: Opus and Sol)
 #   scripts/dev.sh air-test [dir]       put a worktree under test in AIR (the pi-junie-dev agent entry)
 #   scripts/dev.sh cli-test [dir] [-- pi args]  try a worktree in plain Pi, with its own Pi folder (not ~/.pi/agent)
 #   scripts/dev.sh win-test [dir] [name]  from WSL, for AIR on Windows: copy a worktree's commit to %LOCALAPPDATA%\<name>
@@ -18,19 +16,19 @@
 #                              .agents/skills/om-*   upstream skills at the commit in skills-lock.json
 #                              .agents/skills/agent-* links to your own review skills in ~/.claude/skills, if present
 #                              .claude/skills/       links, so Claude Code sees the same skills as Pi
-#                              .dev-tools/           Cezar and the skills installer, locked in scripts/dev-tools/
+#                              .dev-tools/           the skills installer, locked in scripts/dev-tools/
 #                              .dev-tools/pi-junie/  the development agent: a copy of this repository at a fixed commit
 #                              .dev-tools/pi-agent/  its Pi folder, with the plugins in scripts/dev-tools/pi-plugins.txt
 #   outside the repo           nothing. Tools started later write their own state:
-#                              ~/.cezar (Cezar), ~/.local/state/pi-junie (air-test link);
+#                              ~/.local/state/pi-junie (air-test link);
 #                              win-test writes one folder on Windows: %LOCALAPPDATA%\pi-junie-dev (and .previous);
 #                              cli-test keeps its Pi folder inside the worktree (.pi-dev/cli-agent, git-ignored)
 # Network: npm registry and github.com/open-mercato/skills. Telemetry of both tools is switched off here.
 #
-# Settings: PI_JUNIE_ENV (key file, default ~/.config/pi-junie/env), PI_REVIEW_MODELS, PI_AUDIT_MODEL.
+# Settings: PI_JUNIE_ENV (key file, default ~/.config/pi-junie/env), PI_AUDIT_MODEL.
+# Branch reviews are scripts/feature review (PI_REVIEW_MODELS).
 set -euo pipefail
 
-REVIEW_MODELS="${PI_REVIEW_MODELS:-jetbrains-ai/claude-opus-5-5 jetbrains-ai/gpt-6.1-sol}"
 AUDIT_MODEL="${PI_AUDIT_MODEL:-jetbrains-ai/gpt-6.1-sol}"
 OWN_REVIEW_SKILLS="agent-cross-review agent-review agent-overview agent-notes"
 PI_TIMEOUT="${PI_TIMEOUT:-1800}"   # seconds for one headless Pi report
@@ -40,7 +38,7 @@ HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 MAIN="$(dirname "$(git -C "$HERE" rev-parse --path-format=absolute --git-common-dir)")"
 ENV_FILE="${PI_JUNIE_ENV:-$HOME/.config/pi-junie/env}"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/pi-junie"
-export DO_NOT_TRACK=1 DISABLE_TELEMETRY=1 CEZ_TELEMETRY=0
+export DO_NOT_TRACK=1 DISABLE_TELEMETRY=1
 
 say()  { printf '%s\n' "$*"; }
 ok()   { printf '  ok       %s\n' "$*"; }
@@ -93,12 +91,11 @@ cmd_check() {
   for s in $OWN_REVIEW_SKILLS; do
     [[ -f "$MAIN/.agents/skills/$s/SKILL.md" ]] && ok "skill $s (yours)" || note "skill $s not in ~/.claude/skills: cross-review inside AIR is unavailable"
   done
-  [[ -x "$MAIN/.dev-tools/node_modules/.bin/cezar" ]] && ok "Cezar $(jq -r .version "$MAIN/.dev-tools/node_modules/@open-mercato/cezar/package.json")" || miss "Cezar: scripts/dev.sh setup"
   if [[ -x "$MAIN/.dev-tools/pi-junie/node_modules/.bin/pi" ]]; then
     ok "development agent at $(git -C "$MAIN/.dev-tools/pi-junie" log -1 --format=%h 2>/dev/null) (scripts/dev.sh agent)"
   else miss "development agent: scripts/dev.sh setup"; fi
   if [[ -r "$ENV_FILE" ]] && grep -q '^JUNIE_API_KEY=.' "$ENV_FILE"; then ok "JetBrains AI key file $ENV_FILE"
-  else note "no JUNIE_API_KEY in $ENV_FILE: headless Pi (audit, review, Cezar's Pi steps) needs it or a saved /login"; fi
+  else note "no JUNIE_API_KEY in $ENV_FILE: headless Pi (audit, review) needs it or a saved /login"; fi
   [[ -L "$STATE_DIR/under-test" ]] && note "under test in AIR: $(readlink "$STATE_DIR/under-test")"
   if [[ "$MISSING" -gt 0 ]]; then say "$MISSING missing. Run: scripts/dev.sh setup"; return 1; fi
   say "Ready."
@@ -113,7 +110,7 @@ cmd_setup() {
   say "1/5 dependencies"
   [[ -x node_modules/.bin/pi ]] || npm ci --no-audit --no-fund --loglevel=error >/dev/null
 
-  # Cezar and the skills installer, with every dependency at the version in scripts/dev-tools/package-lock.json.
+  # The skills installer, with every dependency at the version in scripts/dev-tools/package-lock.json.
   say "2/5 developer tools into .dev-tools/ (locked in scripts/dev-tools/)"
   if ! cmp -s scripts/dev-tools/package-lock.json .dev-tools/package-lock.json || [[ ! -x .dev-tools/node_modules/.bin/skills ]]; then
     mkdir -p .dev-tools
@@ -240,16 +237,6 @@ cmd_worktree() {
   say "worktree ready: $wt"
 }
 
-cmd_cezar() {
-  local bin="$MAIN/.dev-tools/node_modules/.bin/cezar"
-  [[ -x "$bin" ]] || die "Cezar is not installed; run: scripts/dev.sh setup"
-  # Pi steps run plain Pi on JetBrains AI. The key stays in the wrapper, so Claude steps and checks never see it.
-  export CEZ_PI_BIN="$MAIN/scripts/pi-jbai"
-  export CEZ_REVIEW_GATE="${CEZ_REVIEW_GATE:-1}" CEZ_NO_BANNER=1 CEZ_SKILLS_AUTO_UPDATE=0
-  cd "$MAIN"
-  exec "$bin" "$@"
-}
-
 # Run one headless, read-only Pi turn with a skill and save its answer.
 pi_report() { # model skill prompt outfile
   local model="$1" skill="$2" prompt="$3" out="$4" dir
@@ -273,22 +260,6 @@ cmd_audit() {
   pi_report "$AUDIT_MODEL" om-pre-implement-spec \
     "Use the om-pre-implement-spec skill on the spec at $spec. Report only: change, commit and stash nothing. Give the full report as your answer." \
     "$dir/.ai/reviews/$(basename "$spec" .md).audit.md"
-}
-
-cmd_review() {
-  local spec="${1:-}" dir branch m fail=0 against=""
-  dir="$(git rev-parse --show-toplevel)"
-  branch="$(git rev-parse --abbrev-ref HEAD)"
-  [[ "$branch" != "main" ]] || die "you are on main; run the review in the branch's worktree"
-  [[ -z "$spec" || -f "$spec" ]] || die "spec not found: $spec"
-  [[ -n "$spec" ]] && against=" and against the spec at $spec"
-  say "second review of $branch (report only)"
-  for m in $REVIEW_MODELS; do
-    pi_report "$m" om-code-review \
-      "Use the om-code-review skill. Review this branch against main$against. Report only: change, commit and stash nothing. Give the full report as your answer." \
-      "$dir/.ai/reviews/${branch//\//-}.$(basename "$m").md" || fail=1
-  done
-  return "$fail"
 }
 
 cmd_air_test() {
@@ -372,11 +343,9 @@ case "${1:-help}" in
   check)    cmd_check ;;
   agent)    shift; cmd_agent "$@" ;;
   worktree) shift; cmd_worktree "$@" ;;
-  cezar)    shift; cmd_cezar "$@" ;;
   audit)    shift; cmd_audit "$@" ;;
-  review)   shift; cmd_review "$@" ;;
   air-test) shift; cmd_air_test "$@" ;;
   cli-test) shift; cmd_cli_test "$@" ;;
   win-test) shift; cmd_win_test "$@" ;;
-  *)        sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *)        sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

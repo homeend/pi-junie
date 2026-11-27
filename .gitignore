@@ -10,5 +10,3 @@ acp-examples/
 .agents/skills/agent-*
 .ai/runs/
 .ai/reviews/
-.ai/cezar/worktrees/
-.ai/cezar/lifecycle/

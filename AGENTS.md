@@ -42,6 +42,7 @@ Find every row your task touches (a task can match several) and read its files b
 | The task | Read first | Key rule |
 | --- | --- | --- |
 | A new or changed feature | `.agents/skills/new-feature/SKILL.md` | spec first; one type per spec |
+| Implementing an approved spec, or continuing one | `.agents/skills/implement-spec/SKILL.md` | sub-agents edit, in the spec's worktree; the coordinator does not |
 | Runs in plain Pi and in AIR, or is not an AIR feature | `.agents/skills/new-feature/references/surfaces.md` | a surface table; a test and a hand check per surface; split specs linked by `Depends on:` |
 | Takes, saves or sends a key, password or token | `.agents/skills/new-feature/references/credentials.md` | only Pi's store or AIR's proxy; never in a log or transcript |
 | Something an existing plugin or Pi core may already do | `.agents/skills/new-feature/references/reuse-decision.md` | smallest option first, proven from the source |
@@ -55,7 +56,8 @@ Find every row your task touches (a task can match several) and read its files b
 ## Process
 
 New work follows `docs/development.md`: a spec in `.ai/specs/` (start with the `new-feature` skill), an audit of
-the spec by a second model, implementation on a branch in its own worktree, checks, two reviews, a hand test in
+the spec by a second model, implementation by sub-agents on a branch in its own worktree (the `implement-spec`
+skill), checks, two reviews, a hand test in
 AIR (and in plain Pi when the feature runs there), then a merge by the owner.
 
 - One task, one branch, one worktree. Never work on `main` and never push.

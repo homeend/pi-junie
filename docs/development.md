@@ -1,8 +1,9 @@
 # Developing pi-junie with agents
 
 How a feature gets from an idea to `main`, and how to set up the tools for it. Everything runs locally: no issue
-tracker, no pull requests, nothing pushed by an agent. The reasoning behind the process is in
-[agentic-process.html](agentic-process.html).
+tracker, no pull requests, nothing pushed by an agent, and no task runner: a skill drives sub-agents from the
+chat. [agentic-process.html](agentic-process.html) has the reasoning behind the first version of the process,
+which used Cezar; that part is history.
 
 To only *use* pi-junie in AIR you need none of this: `npm ci` and `bin/pi-air` are enough (see the README).
 
@@ -20,13 +21,13 @@ It installs into git-ignored folders of this checkout:
 | Open Mercato skills: spec writing, spec audit, code review, check-and-commit, troubleshooter, brainstorm | `.agents/skills/om-*` | the commit in `skills-lock.json` |
 | Your own review skills (`agent-cross-review` and its siblings), if you have them | links to `~/.claude/skills` | yours |
 | Links so Claude Code sees the same skills as Pi | `.claude/skills/` | |
-| Cezar, the local task runner, and the skills installer | `.dev-tools/` | `scripts/dev-tools/package-lock.json` |
+| The skills installer | `.dev-tools/` | `scripts/dev-tools/package-lock.json` |
 | The development agent: a copy of pi-junie to work with | `.dev-tools/pi-junie/` | a fixed commit; you move it |
 | Its Pi folder with its plugins (subagents, todo, plan mode, web access) | `.dev-tools/pi-agent/` | `scripts/dev-tools/pi-plugins.txt` |
 
 Nothing is installed outside the repository, and your normal Pi folder (`~/.pi/agent`) is never read or written;
-`air-test` keeps one link in `~/.local/state/pi-junie/`. Needs Node 22.19+, git, jq and curl;
-Claude Code for Cezar's implementation step. The README's "Developing" section has the steps from an empty
+`air-test` keeps one link in `~/.local/state/pi-junie/`. Needs Node 22.19+, git, jq and curl.
+The README's "Developing" section has the steps from an empty
 machine.
 
 Every npm package comes at a locked version: the repository's through `package-lock.json`, the tools' through
@@ -39,7 +40,7 @@ You work on pi-junie with pi-junie, but not with the copy you are changing. Ther
 
 | | What it is | Where | Changes when |
 | --- | --- | --- | --- |
-| The development agent | pi-junie's Pi with all its packages and plugins; what `scripts/pi-jbai` runs, interactive and headless (audits, reviews, Cezar's Pi steps) | `.dev-tools/pi-junie/` and `.dev-tools/pi-agent/` | you run `scripts/dev.sh agent update` |
+| The development agent | pi-junie's Pi with all its packages and plugins; what `scripts/pi-jbai` runs, interactive and headless (audits, reviews) | `.dev-tools/pi-junie/` and `.dev-tools/pi-agent/` | you run `scripts/dev.sh agent update` |
 | The build under test | the worktree of the feature being tried in AIR (`pi-junie-dev` entry) | a task worktree | `scripts/dev.sh air-test <worktree>`, or `win-test` for AIR on Windows |
 | Your installed agent | what you use in AIR every day (`pi-junie` entry) and your normal Pi | wherever you installed it; `~/.pi/agent` | you update it |
 
@@ -51,7 +52,7 @@ commit you name), and from then on you work with the new feature. `scripts/dev.s
 and prints an AIR entry (`pi-junie-stable`) for using the same agent in AIR. `scripts/pi-jbai --bare` is plain Pi
 with only the JetBrains AI provider, for when the development agent itself is broken.
 
-**JetBrains AI key for headless Pi** (spec audits, second reviews, Cezar's Pi steps). Put a Junie API key from
+**JetBrains AI key for headless Pi** (spec audits, branch reviews). Put a Junie API key from
 <https://junie.jetbrains.com/cli> into a file outside the repository:
 
 ```bash
@@ -82,9 +83,9 @@ whether to continue one or start something new.
 | 2 | Questions | Choose the option, answer the questions | Shows the reuse decision and asks what the repository cannot answer, then writes `.ai/specs/<date>-<title>.md` |
 | 3 | Audit | Answer what the reviewer leaves to you | Up to three audits by a model from another family (`.ai/review-matrix`); after each, it asks you the findings only you can settle and revises the spec |
 | 4 | Approve | Say start, change something, or stop | Shows the spec, the last verdict and the open questions |
-| 5 | Implement, check, review | Nothing | Commits the spec on `main` and creates the Cezar task: worktree, implementation (Claude), `npm run check`, `npm test`, a review with fixes, then Opus and Sol each review through Pi and end with a verdict; "changes" from either sends both reports back to the implementer, for at most two rounds |
+| 5 | Implement, check, review | Nothing, unless a sub-agent is blocked | Commits the spec on `main`, then the `implement-spec` skill: a worktree, one implementer sub-agent per phase of the spec, `npm run check` and `npm test`, then Opus and Sol review at the same time and each ends with a verdict; "changes" from either sends both reports to a fixer sub-agent, for at most two rounds |
 | 6 | Test by hand | Try it in a new chat with `pi-junie-dev`, and in plain Pi when the spec has a "Check in plain Pi" section | `scripts/dev.sh air-test <worktree>` points the test entry at the worktree (`win-test` copies it to Windows when AIR runs there); `scripts/dev.sh cli-test <worktree>` runs it in plain Pi |
-| 7 | Merge | Say "merge" | The branch is synced with `main` in its worktree, the checks are rerun, then merged; `scripts/feature done <spec>` marks the spec implemented, which lets a spec that depends on it be queued |
+| 7 | Merge | Say "merge" | The branch is synced with `main` in its worktree, the checks are rerun, then merged; `scripts/feature done <spec>` marks the spec implemented, which lets a spec that depends on it be approved |
 
 **Many features at once.** Point the skill at a document that lists features, for example
 `/skill:new-feature docs/acp-air-communication.md`. It lists the document's features against
@@ -104,7 +105,7 @@ method is taken from Open Mercato's `om-gap-analysis`, `om-eject-and-customize` 
 **Surfaces.** pi-junie runs in plain Pi (interactive and headless) and in AIR, each with its own UI, saved state
 and hand test. Before the reuse decision the skill writes a table of the surfaces the feature must work in
 (`.agents/skills/new-feature/references/surfaces.md`). When the parts for two surfaces need different types, there
-are two specs, plugin first, sharing one requirements list; the second says `Depends on:` and is queued after the
+are two specs, plugin first, sharing one requirements list; the second says `Depends on:` and is approved after the
 first is merged. A feature that asks the user for a key also follows `references/credentials.md`.
 
 The check is repeated at every stage, as Open Mercato repeats its cross-module check: the `AGENTS.md` task router
@@ -119,52 +120,56 @@ copy of a third-party plugin, recorded with its version and checksum and committ
 
 ### The helper script
 
-The skill calls `scripts/feature` for the parts that need another model or Cezar. You can run it yourself:
+The skills call `scripts/feature` for the parts that are the same every time. You can run it yourself:
 
 ```bash
 scripts/feature list                          # the specs and where each one stands
 scripts/feature audit <spec> --writer <id>    # one audit by a model from another family than <id>
-scripts/feature queue <spec>                  # approve: commit the spec on main, send it to Cezar
-scripts/feature status <spec>                 # where the Cezar task stands: steps, verdicts, next step
-scripts/feature wait <spec>                   # block until the task stops, then print the status
-scripts/feature fix <spec> [--note <file>]    # send a stopped task back to the implementer with the reviews
+scripts/feature approve <spec>                # mark it approved and commit it on main
+scripts/feature start <spec>                  # make its worktree and branch, or show the existing one
+scripts/feature review <spec> --model <id>    # one branch review by headless Pi, with a verdict
+scripts/feature status <spec>                 # worktree, review round, verdicts, next step
 scripts/feature reject <spec>                 # mark it rejected; the file stays
 scripts/feature done <spec>                   # after the merge: mark it implemented, commit that on main
 ```
 
-`<spec>` is a path, a file name, or the number from the list. Audits and the writer's replies are in
-`.ai/runs/<spec name>/` (not tracked). A spec's state is its `Status:` line: draft, approved, implemented or
-rejected. A spec with `Depends on: <spec path>` under that line is refused by `queue` until the named spec is
-implemented; `list` shows the link.
+`<spec>` is a path, a file name, or the number from the list. A spec's state is its `Status:` line: draft,
+approved, implemented or rejected. A spec with `Depends on: <spec path>` under that line is refused by `approve`
+until the named spec is implemented; `list` shows the link.
 
-### Cezar
+### Implementation: the implement-spec skill
 
-```bash
-scripts/dev.sh cezar projects add .     # once: register this repository
-scripts/dev.sh cezar                    # cockpit at http://127.0.0.1:4321; keep it running
-```
+Step 5 runs in the chat, with sub-agents. `new-feature` goes on to it after the approval; to start or continue
+it yourself, in the main checkout:
 
-`scripts/feature queue` creates a task with the workflow **feature-from-spec** and the spec's path as its text.
-Cezar makes the worktree and runs `.ai/cezar/workflows/feature-from-spec.yaml`: prepare the worktree
-(`scripts/dev.sh worktree`), then step 5 above, stopping at its review gate. Its Pi steps run `scripts/pi-jbai`:
-the development agent.
+- Claude Code: `/implement-spec <spec>`
+- Pi: `scripts/pi-jbai`, then `/skill:implement-spec <spec>`
 
-The second reviews decide what happens next. Each reviewer ends with a verdict: a blocker, or a major the spec
-does not waive, is "changes"; only minors and nits is "approve". If either says "changes", the implementer gets
-both reports, fixes, the checks run again and both reviewers review again. After two such rounds, or when a
-reviewer fails, the task stops with a question to you in the cockpit: accept the branch as it is, or stop the
-task. Findings only you can resolve (a recording from AIR, an open decision, a deviation from the spec) are
-listed under "For the owner" and do not count for the verdict.
+The agent of that chat is the coordinator. It edits nothing and reads no diff; it starts sub-agents, runs the
+checks and reads verdicts:
 
-Everything is a file in the task's artifacts (`.ai/cezar/artifacts/<task>/`, "Assets" in the cockpit):
-`second-review-opus-<n>.md`, `second-review-sol-<n>.md`, the implementer's `fix-reply-<n>.md` and
-`for-the-owner.md`. Without a running Cezar, `queue` commits the approved spec and tells you how to send it
-later.
+1. `scripts/feature start <spec>` makes the worktree `<repository>.wt/<spec name>` on a branch from `main`.
+2. One implementer sub-agent per phase of the spec, one after another, each a fresh one.
+3. `npm run check && npm test` in the worktree. A failure goes to a fixer sub-agent, twice at most.
+4. Two reviewers at the same time, each on its own, each ending with `VERDICT: APPROVED` or `VERDICT: CHANGES`.
+   A blocker, or a major the spec does not waive, is "changes". The reviewers are Opus and Sol
+   (`PI_REVIEW_MODELS`). A reviewer the chat's sub-agent tool can run is a sub-agent; the other is headless Pi
+   (`scripts/feature review`). In Claude Code that means Opus as a sub-agent and Sol through Pi; in Pi both are
+   sub-agents.
+5. If either says "changes": a fixer sub-agent gets both reports, fixes, writes a reply per finding, then the
+   checks and both reviews run again. After two such rounds, or when a reviewer fails twice, the skill stops
+   and you decide: accept the branch as it is, or name what to fix.
+6. It reports the verdicts, the open findings and the "For the owner" items (a recording from AIR, an open
+   decision, a deviation from the spec), then offers the hand test.
 
-Try Cezar without spending anything: `CEZ_DRY_RUN=1 scripts/dev.sh cezar` uses mock agents.
+Everything is a file in `.ai/runs/<spec name>/` of the main checkout: `progress.md` (the ledger, one line per
+finished step), `review-<round>-<reviewer>.md`, `fix-reply-<round>.md`, `for-the-owner.md`, `checks.log`. A new
+chat continues from the ledger and `scripts/feature status <spec>`; nothing has to keep running in between.
 
-By hand, without Cezar: make a worktree and a branch, run `scripts/dev.sh worktree` in it, implement there, then
-`scripts/dev.sh review .ai/specs/<file>` for the two second reviews.
+The prompts of the sub-agents are in `.agents/skills/implement-spec/references/`. The shape is taken from
+Superpowers' `subagent-driven-development` (a coordinator that only dispatches, fresh sub-agents, a ledger that
+survives a new chat) and from Open Mercato's review council (both reviewers on the same commit, no verdict
+unless both report).
 
 ### Test by hand
 
@@ -185,14 +190,14 @@ second spec, the first one says "After this spec: … nothing to try in AIR", an
 
 ### Repository in WSL, AIR on Windows
 
-Cezar, the worktrees and all `scripts/` commands live in WSL. An IDE on Windows starts agents as Windows
+The worktrees and all `scripts/` commands live in WSL. An IDE on Windows starts agents as Windows
 processes, so it cannot run a WSL worktree: paths, node and the modules are different.
 
 | What | Where | How |
 | --- | --- | --- |
-| A Cezar task's build | `.ai/cezar/worktrees/<task id>` in WSL (branch `cez/<short id>`) | `scripts/feature status <spec>` shows the task; `git worktree list` shows the folder |
-| Try it in plain Pi | WSL | `scripts/dev.sh cli-test .ai/cezar/worktrees/<task id>` |
-| Try it in AIR | a copy on Windows, `%LOCALAPPDATA%\pi-junie-dev` | `scripts/dev.sh win-test .ai/cezar/worktrees/<task id>` |
+| A spec's build | `<repository>.wt/<spec name>` in WSL, next to the checkout | `scripts/feature status <spec>` shows it; `git worktree list` shows the folder |
+| Try it in plain Pi | WSL | `scripts/dev.sh cli-test <worktree>` |
+| Try it in AIR | a copy on Windows, `%LOCALAPPDATA%\pi-junie-dev` | `scripts/dev.sh win-test <worktree>` |
 
 `win-test` copies the worktree's last commit (`git archive`: no uncommitted change, no git-ignored file), runs
 `npm ci` with Windows npm, writes `WINDOWS-SOURCE.txt` (branch, commit, time) and prints the entry for
@@ -222,34 +227,25 @@ process.
 | `.ai/specs/` | One spec per feature | yes |
 | `.ai/agentic.config.json`, `.ai/trackers/local.md` | Config for the Open Mercato skills: the checks to run, and "there is no tracker" | yes |
 | `.ai/skills/<skill>/SKILL.md` | This repository's additions to an upstream skill (spec writing, spec audit, code review) | yes |
-| `.ai/cezar/` | Cezar's project config and the workflow | yes |
-| `.agents/skills/new-feature`, `plugin-check`, `air-test-handoff` | This repository's own skills | yes |
+| `.agents/skills/new-feature`, `implement-spec`, `plugin-check`, `air-test-handoff` | This repository's own skills | yes |
 | `skills-lock.json` | Which upstream skills, at which commit | yes |
-| `scripts/feature`, `.ai/review-matrix` | Helper of the `new-feature` skill (audit, queue); which model reviews which | yes |
+| `scripts/feature`, `.ai/review-matrix` | Helper of the `new-feature` and `implement-spec` skills (audit, approve, worktree, review, status); which model audits which | yes |
 | `scripts/dev.sh`, `scripts/pi-jbai` | Setup and the commands above; the development agent | yes |
-| `scripts/dev-tools/` | Versions of Cezar and the skills installer, with their lockfile; the development agent's plugin list | yes |
-| `.ai/runs/` | Audits and writer replies per spec | no |
-| `.ai/reviews/` | Audit and review reports | no |
+| `scripts/dev-tools/` | Version of the skills installer, with its lockfile; the development agent's plugin list | yes |
+| `.ai/runs/<spec name>/` | Per spec, in the main checkout: audits and replies, the ledger, review reports, fix replies | no |
+| `.ai/reviews/` | Reports of `scripts/dev.sh audit` | no |
+| `<repository>.wt/<spec name>/` | A spec's worktree, outside the checkout | no |
 | `.agents/skills/om-*`, `.claude/skills/`, `.dev-tools/` | Installed by `scripts/dev.sh setup` | no |
 
 ## Updating the tools
 
-- **Upstream skills:** `DO_NOT_TRACK=1 .dev-tools/node_modules/.bin/skills update -p`, review the diff of `skills-lock.json`, and set
-  the same commit as `ref` in `.ai/cezar/config.json`.
+- **Upstream skills:** `DO_NOT_TRACK=1 .dev-tools/node_modules/.bin/skills update -p`, and review the diff of `skills-lock.json`.
 - **The development agent:** `scripts/dev.sh agent update` for the code; for a plugin, change its version in
   `scripts/dev-tools/pi-plugins.txt` and run `scripts/dev.sh setup`.
-- **Cezar or the skills installer:** change the version in `scripts/dev-tools/package.json`, run
+- **The skills installer:** change the version in `scripts/dev-tools/package.json`, run
   `npm install --package-lock-only` in that folder, review the diff of its `package-lock.json`, commit both, then
   run `scripts/dev.sh setup`.
 
 ## Not tried yet
 
-See section 11 of [agentic-process.html](agentic-process.html). In short: setup, worktree preparation, the audit
-and queue commands of `scripts/feature` and the headless second review have been run. One real feature (goal setup)
-went through the first, straight-line workflow; its second reviews had no effect there, which is why the workflow
-now has verdicts and fix rounds. That version has run with Cezar's mock agents only, on the Claude runner: all
-approve, all ask for changes (two rounds, then the question to the owner, approve and reject), mixed verdicts,
-and a reviewer that forgets its verdict. Not tried: real Pi reviewers ending with a verdict and writing their
-report file.
-
-The flow needs these files on `main`: task worktrees start from `main`.
+@@NOTTRIED@@

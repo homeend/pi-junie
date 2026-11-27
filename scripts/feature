@@ -1,28 +1,32 @@
 #!/usr/bin/env bash
-# Helper of the new-feature skill (.agents/skills/new-feature). The skill talks to the user and writes the
-# spec; this script does the parts that need another model or Cezar. You can also run it yourself.
+# Helper of the new-feature and implement-spec skills (.agents/skills/). The skills talk to the user and send
+# out the sub-agents; this script does the parts that are the same every time. You can also run it yourself.
 #
 #   scripts/feature list                          the specs and where each one stands
 #   scripts/feature audit <spec> --writer <id>    one audit of the spec by a model from another family
-#   scripts/feature queue <spec>                  approve: commit the spec on main and send it to Cezar
+#   scripts/feature approve <spec>                mark the spec approved and commit it on main
+#   scripts/feature start <spec>                  make the spec's worktree and branch (or show the existing one)
+#   scripts/feature review <spec> --model <id>    one review of the spec's branch by headless Pi, with a verdict
+#   scripts/feature status <spec>                 worktree, review round, verdicts and the next step
 #   scripts/feature reject <spec>                 mark a spec rejected (the file stays)
 #   scripts/feature done <spec>                   after its branch is merged: mark it implemented and commit that
-#   scripts/feature status <spec>                 where the spec's Cezar task stands: steps, review verdicts, next step
-#   scripts/feature wait <spec> [--timeout <min>] block until the task stops (done, failed, or it needs someone),
-#                                                 then print the status; exit 4 if it still runs after the timeout (25)
-#   scripts/feature fix <spec> [--note <file>]    send the task back to the implementer with the newest second
-#                                                 reviews; --note adds the owner's decisions from a file
 #
-# A spec with a line `Depends on: <spec path>` under its Status line is queued only when that spec is
+# A spec with a line `Depends on: <spec path>` under its Status line is approved only when that spec is
 # implemented (`done`); `list` shows the link.
 #
 # <spec> is a path, a file name, or the number from the list.
-# --writer <id>    model id of whoever wrote the spec (e.g. claude-opus-5-5, gpt-6.1-sol); the reviewer is
-#                  picked from another model family by the rules in .ai/review-matrix
-# --reviewer <id>  use this reviewer instead
+# --writer <id>    model id of whoever wrote the spec (e.g. claude-opus-5-5, gpt-6.1-sol); the audit's reviewer
+#                  is picked from another model family by the rules in .ai/review-matrix
+# --reviewer <id>  use this reviewer for the audit instead
+# --model <id>     the model of one branch review (the two reviewers: PI_REVIEW_MODELS, default Opus and Sol)
+# --round <n>      the review round; default: the current one (1 + the number of fix-reply files)
 #
-# The reviewer runs as headless Pi on JetBrains AI (scripts/pi-jbai) and changes nothing.
-# Tracked: the spec. Not tracked: audits and the writer's replies, in .ai/runs/<spec name>/.
+# Audits and reviews run as headless Pi on JetBrains AI (scripts/pi-jbai) and change nothing.
+# Tracked: the spec. Not tracked: everything else about a spec, in .ai/runs/<spec name>/ of the main checkout:
+#   state                    writer, audits, worktree, branch, base
+#   audit.<n>.md, reply.<n>.md
+#   progress.md              the implement-spec skill's ledger: one line per finished step
+#   review-<round>-<reviewer>.md, fix-reply-<round>.md, for-the-owner.md
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -32,15 +36,16 @@ cd "$ROOT"
 
 PI="$MAIN/scripts/pi-jbai"
 SPECS=".ai/specs"
-RUNS=".ai/runs"
+RUNS="$MAIN/.ai/runs"                       # one place for every worktree
 MATRIX=".ai/review-matrix"
-WORKFLOW="feature-from-spec"
-CEZ_URL="${CEZ_API_URL:-http://127.0.0.1:4321}"
-PI_TIMEOUT="${PI_TIMEOUT:-1800}"            # seconds for one audit
+PI_TIMEOUT="${PI_TIMEOUT:-1800}"            # seconds for one audit or review
 REVIEWER_TOOLS="read,grep,find,ls,bash"
+REVIEW_MODELS="${PI_REVIEW_MODELS:-jetbrains-ai/claude-opus-5-5 jetbrains-ai/gpt-6.1-sol}"
+REVIEW_GUIDE=".agents/skills/implement-spec/references/reviewer.md"
 MAX_AUDITS=3
+MAX_FIX_ROUNDS=2
 
-OPT_WRITER="" OPT_REVIEWER="" OPT_TIMEOUT=25 OPT_NOTE=""
+OPT_WRITER="" OPT_REVIEWER="" OPT_MODEL="" OPT_ROUND=""
 
 say()  { printf '%s\n' "$*"; }
 warn() { printf 'feature: %s\n' "$*" >&2; }
@@ -127,8 +132,8 @@ cmd_list() {
   [[ -n "$(spec_files)" ]] || { say "No specs in $SPECS yet."; return; }
   printf '%3s  %-11s  %-34s  %s\n' "#" "status" "audit" "spec"
   while IFS= read -r f; do
-    i=$((i + 1)); v="$(state_get "$f" verdict)"; run="$(state_get "$f" run)"; n="$(state_get "$f" audits)"
-    printf '%3d  %-11s  %-34s  %s\n' "$i" "$(spec_status "$f")" "${run:+queued, }${v:-not audited}${n:+ (audit $n)}" "$f"
+    i=$((i + 1)); v="$(state_get "$f" verdict)"; run="$(worktree_of "$f")"; n="$(state_get "$f" audits)"
+    printf '%3d  %-11s  %-34s  %s\n' "$i" "$(spec_status "$f")" "${run:+in work, }${v:-not audited}${n:+ (audit $n)}" "$f"
     printf '%54s%s\n' "" "$(spec_title "$f")"
     while IFS= read -r v; do
       [[ -n "$v" ]] || continue
@@ -199,28 +204,26 @@ VERDICT: CHANGES    (the spec has to change first)" </dev/null >"$audit" 2>"$aud
   say "VERDICT: $verdict"
 }
 
-cezar_serves_this_repo() {
-  local root
-  root="$(curl -fsS -m 5 "$CEZ_URL/api/v1/repo" 2>/dev/null | jq -r '.info.root // empty' 2>/dev/null)" || return 1
-  [[ -n "$root" && "$(readlink -f "$root")" == "$(readlink -f "$ROOT")" ]]
-}
+base_branch() { jq -r '.baseBranch // "main"' .ai/agentic.config.json 2>/dev/null || echo main; }
 
-cmd_queue() {
-  local spec base branch run resp
-  spec="$(resolve_spec "${1:-}")" || exit 1
-  run="$(state_get "$spec" run)"
-  [[ -z "$run" ]] || die "$spec is already in Cezar's queue (task $run)"
-  base="$(jq -r '.baseBranch // "main"' .ai/agentic.config.json 2>/dev/null || echo main)"
-  branch="$(git rev-parse --abbrev-ref HEAD)"
-  [[ "$branch" == "$base" ]] || die "approve specs on $base (you are on $branch): the task's worktree starts from $base"
-  [[ "$(spec_status "$spec")" != rejected ]] || die "$spec is rejected; set its Status line back to draft first"
+check_deps() { # spec: every spec it depends on is implemented
   local dep
   while IFS= read -r dep; do
     [[ -n "$dep" ]] || continue
-    [[ -f "$dep" ]] || die "$spec depends on $dep, which does not exist (fix its Depends on: line)"
+    [[ -f "$dep" ]] || die "$1 depends on $dep, which does not exist (fix its Depends on: line)"
     [[ "$(spec_status "$dep")" == implemented ]] \
-      || die "$spec depends on $dep, which is $(spec_status "$dep"), not implemented. Merge that one first, then: scripts/feature done $dep"
-  done < <(spec_deps "$spec")
+      || die "$1 depends on $dep, which is $(spec_status "$dep"), not implemented. Merge that one first, then: scripts/feature done $dep"
+  done < <(spec_deps "$1")
+}
+
+cmd_approve() {
+  local spec base branch
+  spec="$(resolve_spec "${1:-}")" || exit 1
+  base="$(base_branch)"
+  branch="$(git rev-parse --abbrev-ref HEAD)"
+  [[ "$branch" == "$base" ]] || die "approve specs on $base (you are on $branch): the spec's worktree starts from $base"
+  [[ "$(spec_status "$spec")" != rejected ]] || die "$spec is rejected; set its Status line back to draft first"
+  check_deps "$spec"
 
   set_status "$spec" approved
   if [[ -n "$(git status --porcelain -- "$spec")" ]]; then
@@ -228,22 +231,7 @@ cmd_queue() {
     git commit -q -m "Spec: $(spec_title "$spec")" -- "$spec"
     say "Committed $spec on $base ($(git rev-parse --short HEAD)). Nothing is pushed."
   fi
-
-  if ! curl -fsS -m 5 "$CEZ_URL/api/v1/health" >/dev/null 2>&1; then
-    say "The spec is approved, but Cezar is not running at $CEZ_URL."
-    say "Start it in another terminal:  scripts/dev.sh cezar"
-    say "Then send the spec:            scripts/feature queue $spec"
-    return 2
-  fi
-  cezar_serves_this_repo || die "the Cezar at $CEZ_URL serves another repository; start one here: scripts/dev.sh cezar"
-  curl -fsS -m 5 "$CEZ_URL/api/v1/workflows" | grep -q "\"$WORKFLOW\"" || die "Cezar does not list the workflow $WORKFLOW"
-  resp="$(curl -sS -m 30 -X POST -H 'content-type: application/json' \
-    -d "$(jq -n --arg w "$WORKFLOW" --arg t "$spec" '{workflow: $w, task: $t}')" "$CEZ_URL/api/v1/runs")" \
-    || die "Cezar did not accept the task"
-  run="$(jq -r '.id // empty' <<<"$resp" 2>/dev/null)"
-  [[ -n "$run" ]] || die "Cezar answered: $(head -c 300 <<<"$resp")"
-  state_set "$spec" run "$run"
-  say "In Cezar's queue: task $run, workflow $WORKFLOW. Watch it at $CEZ_URL"
+  say "$spec is approved. Implement it with the implement-spec skill, which starts with: scripts/feature start $spec"
 }
 
 cmd_reject() {
@@ -254,7 +242,7 @@ cmd_reject() {
 
 cmd_done() {
   local spec base branch; spec="$(resolve_spec "${1:-}")" || exit 1
-  base="$(jq -r '.baseBranch // "main"' .ai/agentic.config.json 2>/dev/null || echo main)"
+  base="$(base_branch)"
   branch="$(git rev-parse --abbrev-ref HEAD)"
   [[ "$branch" == "$base" ]] || die "mark specs implemented on $base (you are on $branch), after the merge"
   [[ "$(spec_status "$spec")" == approved ]] || die "$spec is $(spec_status "$spec"); only an approved spec can be marked implemented"
@@ -262,131 +250,146 @@ cmd_done() {
   git add -- "$spec"
   git commit -q -m "Spec implemented: $(spec_title "$spec")" -- "$spec"
   say "$spec is marked implemented ($(git rev-parse --short HEAD) on $base). Nothing is pushed."
+  local wt; wt="$(worktree_of "$spec")"
+  [[ -z "$wt" ]] || say "Its worktree is still there. Remove it with: git worktree remove $wt && git branch -d $(state_get "$spec" branch)"
 }
 
-# ---------------------------------------------------------------- the Cezar task of a spec
+# ---------------------------------------------------------------- the worktree and the reviews of a spec
 
-task_of() { # spec -> task id; the state file is written where `queue` ran, usually the main checkout
-  local run; run="$(state_get "$1" run)"
-  [[ -n "$run" ]] || run="$(sed -n 's/^run=//p' "$MAIN/$RUNS/$(spec_name "$1")/state" 2>/dev/null | tail -1)"
-  [[ -n "$run" ]] || die "$1 has no Cezar task yet; send it with: scripts/feature queue $1"
-  printf '%s' "$run"
+worktree_of() { # spec -> its worktree, or nothing
+  local wt; wt="$(state_get "$1" worktree)"
+  [[ -n "$wt" && -d "$wt" ]] && printf '%s' "$wt" || true
 }
 
-task_json() { # task id -> the task record
-  curl -fsS -m 10 "$CEZ_URL/api/v1/runs/$1" 2>/dev/null | jq -e '.run // .' 2>/dev/null \
-    || die "Cezar at $CEZ_URL does not answer for task $1; start it with: scripts/dev.sh cezar"
+need_worktree() {
+  local wt; wt="$(worktree_of "$1")"
+  [[ -n "$wt" ]] || die "$1 has no worktree yet; make it with: scripts/feature start $1"
+  printf '%s' "$wt"
 }
 
-cezar_root() { curl -fsS -m 5 "$CEZ_URL/api/v1/repo" 2>/dev/null | jq -r '.info.root // empty' 2>/dev/null; }
-
-newest() { # folder, name prefix -> the file <prefix>-<n>.md with the highest n
-  find "$1" -maxdepth 1 -name "$2-*.md" 2>/dev/null | sort -V | tail -1
+label_of() { # jetbrains-ai/claude-opus-5-5 -> opus, jetbrains-ai/gpt-6.1-sol -> sol
+  model_id "$1" | sed -E 's/^(claude|gpt|gemini|grok)-//; s/^[0-9.]+-//; s/-[0-9].*$//'
 }
 
-last_verdict() { # log file, node id -> the verdict that node last ended with
-  [[ -f "$1" ]] || return 0
-  jq -r --arg s "$2" 'select(.type == "note" and .stepId == $s and ((.message // "") | startswith("verdict: "))) | .message[9:]' "$1" 2>/dev/null | tail -1
+verdict_of() { # report file -> APPROVED, CHANGES, or NONE
+  local v=""
+  [[ -s "$1" ]] && v="$(tail -n 5 "$1" | grep -oE 'VERDICT: *(APPROVED|CHANGES)' | tail -1 | sed 's/VERDICT: *//' || true)"
+  printf '%s' "${v:-NONE}"
 }
 
-task_running() { case "$1" in queued|starting|running) return 0 ;; *) return 1 ;; esac; }
+round_of() { # spec -> the current review round: 1 + the number of fix replies
+  local n; n="$(find "$(state_dir "$1")" -maxdepth 1 -name 'fix-reply-*.md' 2>/dev/null | wc -l)"
+  printf '%s' "$((n + 1))"
+}
+
+cmd_start() {
+  local spec base name branch wt dir
+  spec="$(resolve_spec "${1:-}")" || exit 1
+  dir="$(state_dir "$spec")"
+  wt="$(worktree_of "$spec")"
+  if [[ -z "$wt" ]]; then
+    [[ "$(spec_status "$spec")" == approved ]] || die "$spec is $(spec_status "$spec"); approve it first: scripts/feature approve $spec"
+    check_deps "$spec"
+    base="$(base_branch)"
+    git -C "$MAIN" cat-file -e "$base:$spec" 2>/dev/null || die "$spec is not committed on $base; run: scripts/feature approve $spec"
+    name="$(spec_name "$spec" | sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}-//')"
+    branch="$name"; wt="$MAIN.wt/$name"
+    [[ ! -e "$wt" ]] || die "$wt exists but is not recorded for this spec; remove it or record it in $dir/state"
+    if git -C "$MAIN" show-ref --verify -q "refs/heads/$branch"; then
+      git -C "$MAIN" worktree add -q "$wt" "$branch"
+    else
+      git -C "$MAIN" worktree add -q "$wt" -b "$branch" "$base"
+    fi
+    "$MAIN/scripts/dev.sh" worktree "$wt" >/dev/null
+    state_set "$spec" worktree "$wt"
+    state_set "$spec" branch "$branch"
+    state_set "$spec" base "$(git -C "$MAIN" rev-parse "$base")"
+    [[ -f "$dir/progress.md" ]] || printf '# Ledger of %s\n\n' "$spec" >"$dir/progress.md"
+  fi
+  say "Spec:      $spec"
+  say "Worktree:  $wt"
+  say "Branch:    $(state_get "$spec" branch), from $(git -C "$MAIN" rev-parse --short "$(state_get "$spec" base)")"
+  say "Files:     $dir  (progress.md, review-<round>-<reviewer>.md, fix-reply-<round>.md, for-the-owner.md)"
+  say "Reviewers: $(for m in $REVIEW_MODELS; do printf '%s (%s)  ' "$(label_of "$m")" "$m"; done)"
+}
+
+cmd_review() {
+  local spec wt dir model label n report base rc=0 before after earlier=""
+  spec="$(resolve_spec "${1:-}")" || exit 1
+  wt="$(need_worktree "$spec")"; dir="$(state_dir "$spec")"; base="$(state_get "$spec" base)"
+  [[ -n "$OPT_MODEL" ]] || die "name the reviewer: --model <id> (one of: $REVIEW_MODELS)"
+  model="$(resolve_model "$OPT_MODEL")"; [[ -n "$model" ]] || die "Pi does not offer the model $OPT_MODEL"
+  [[ -f "$wt/$REVIEW_GUIDE" ]] || die "$REVIEW_GUIDE is missing in $wt; merge main into the branch"
+  [[ -f "$wt/.agents/skills/om-code-review/SKILL.md" ]] || die "skill om-code-review is missing in $wt; run: scripts/dev.sh worktree $wt"
+  label="$(label_of "$model")"; n="${OPT_ROUND:-$(round_of "$spec")}"
+  report="$dir/review-$n-$label.md"
+  (( n == 1 )) || earlier="Earlier round: your report $dir/review-$((n - 1))-$label.md and the reply to it $dir/fix-reply-$((n - 1)).md.
+"
+
+  say "Review $n by $label: $(model_id "$model") reads the branch $(state_get "$spec" branch) (up to $((PI_TIMEOUT / 60)) minutes) ..."
+  before="$(git -C "$wt" status --porcelain --untracked-files=all; git -C "$wt" rev-parse HEAD)"
+  # stdin from /dev/null: with an open, non-terminal stdin `pi --print` waits for it to end.
+  (cd "$wt" && timeout "$PI_TIMEOUT" "$PI" --print --no-session --model "$model" --tools "$REVIEWER_TOOLS" \
+    --skill ".agents/skills/om-code-review" "Read $REVIEW_GUIDE and follow it.
+Spec: $spec
+Base commit: $base
+Round: $n
+Files of this spec: $dir
+${earlier}You cannot write files here: give the full report as your answer. It is saved as $report for you." \
+    </dev/null >"$report.part" 2>"$report.log") || rc=$?
+  if [[ $rc -ne 0 || ! -s "$report.part" ]]; then
+    rm -f "$report.part"; die "the review failed or ran over ${PI_TIMEOUT}s (exit $rc), see $report.log"
+  fi
+  mv "$report.part" "$report"; rm -f "$report.log"
+  after="$(git -C "$wt" status --porcelain --untracked-files=all; git -C "$wt" rev-parse HEAD)"
+  [[ "$before" == "$after" ]] || warn "the worktree changed while the review ran (the reviewer is told to change nothing): check git status in $wt"
+  say "Report:  $report"
+  say "VERDICT: $(verdict_of "$report")"
+}
 
 cmd_status() {
-  local spec run j status root art log opus sol q f open
+  local spec wt dir n m label f v base all="" open=0 none=0 missing=0
   spec="$(resolve_spec "${1:-}")" || exit 1
-  run="$(task_of "$spec")"; j="$(task_json "$run")"
-  status="$(jq -r '.status' <<<"$j")"
-  root="$(cezar_root)"; art="$root/.ai/cezar/artifacts/$run"; log="$root/.ai/cezar/runs/$run.ndjson"
-
-  say "Task $run for $spec"
-  say "Status:    $status$(jq -r 'if .error then " (" + .error + ")" else "" end' <<<"$j"), cost $(jq -r '(.costUsd // 0) * 100 | round / 100' <<<"$j") USD"
-  say "Branch:    $(jq -r '.branch // "-"' <<<"$j") in $(jq -r '.worktreePath // "-"' <<<"$j")"
-  say "Steps:"
-  jq -r '.steps[] | select(.status != "pending") | "  \(.status)\t\(.name // .id)\(if (.iterations // 1) > 1 then " (\(.iterations) times)" else "" end)"' <<<"$j" | column -t -s $'\t'
-
-  opus="$(last_verdict "$log" second-review-opus)"; sol="$(last_verdict "$log" second-review-sol)"
-  say "Second reviews:"
-  f="$(newest "$art" second-review-opus)"; say "  Opus: ${opus:-no verdict}${f:+, report $f}"
-  f="$(newest "$art" second-review-sol)";  say "  Sol:  ${sol:-no verdict}${f:+, report $f}"
-  f="$(newest "$art" fix-reply)"; [[ -z "$f" ]] || say "  Implementer's reply: $f"
-  [[ ! -f "$art/for-the-owner.md" ]] || say "For the owner (deviations, tasks only the owner can do): $art/for-the-owner.md"
-
-  q="$(jq -r '.attentionRequest.questions[0].question // empty' <<<"$j")"
-  open=0; [[ "$opus" == approve && "$sol" == approve ]] || open=1
-  if task_running "$status"; then
-    say "Next: it is still running. Wait for it with: scripts/feature wait $spec"
-  elif [[ -n "$q" ]]; then
-    say "Cezar asks the owner, in the cockpit at $CEZ_URL:"; sed 's/^/  | /' <<<"$q"
-    say "Next: the owner answers there. Show them the reports first."
-  elif [[ "$status" == waiting ]]; then
-    say "Next: an agent's turn ended and its session is still open. After a fix (scripts/feature fix): read the"
-    say "      reply file above, then get a fresh second review in the worktree: scripts/dev.sh review $spec"
-    say "      The owner closes the session with Finish in the cockpit."
-  elif [[ "$status" == failed || "$status" == cancelled ]]; then
-    say "Next: tell the owner why it stopped. The branch and worktree are kept."
-  elif [[ "$open" == 1 ]]; then
-    say "Next: the second reviews are not clean. Do not hand over for testing. Tell the owner the open findings;"
-    say "      on their word send the task back: scripts/feature fix $spec"
-  else
-    say "Next: both second reviews approve. Hand over for the test by hand: the air-test-handoff skill."
+  dir="$(state_dir "$spec")"; wt="$(worktree_of "$spec")"
+  say "Spec:      $spec ($(spec_status "$spec"))"
+  if [[ -z "$wt" ]]; then
+    say "Worktree:  none"
+    case "$(spec_status "$spec")" in
+      approved)    say "Next: start the implementation: scripts/feature start $spec" ;;
+      implemented) say "Next: nothing; the spec is implemented." ;;
+      *)           say "Next: the spec is not approved: scripts/feature approve $spec" ;;
+    esac
+    return
   fi
-}
-
-cmd_wait() {
-  local spec run status deadline
-  spec="$(resolve_spec "${1:-}")" || exit 1
-  run="$(task_of "$spec")"
-  deadline=$(( $(date +%s) + OPT_TIMEOUT * 60 ))
-  while :; do
-    status="$(task_json "$run" | jq -r '.status')"
-    task_running "$status" || break
-    if (( $(date +%s) >= deadline )); then
-      say "Task $run is still $status after $OPT_TIMEOUT minutes. Run the same command again to keep waiting."
-      return 4
-    fi
-    sleep 20
+  base="$(state_get "$spec" base)"; n="$(round_of "$spec")"
+  say "Worktree:  $wt"
+  say "Branch:    $(state_get "$spec" branch), $(git -C "$wt" rev-list --count "$base..HEAD") commit(s) since $(git -C "$wt" rev-parse --short "$base"), $(git -C "$wt" status --porcelain | wc -l) uncommitted file(s)"
+  say "Ledger:    $dir/progress.md"
+  [[ ! -f "$dir/for-the-owner.md" ]] || say "For the owner (deviations, things only the owner can do): $dir/for-the-owner.md"
+  say "Review round $n:"
+  for m in $REVIEW_MODELS; do
+    label="$(label_of "$m")"; f="$dir/review-$n-$label.md"
+    if [[ -f "$f" ]]; then v="$(verdict_of "$f")"; say "  $label: $v, $f"
+    else v=MISSING; say "  $label: no report yet"; fi
+    all+="$v "
+    case "$v" in CHANGES) open=1 ;; NONE) none=1 ;; MISSING) missing=1 ;; esac
   done
-  cmd_status "$spec"
-}
+  f="$dir/fix-reply-$((n - 1)).md"; [[ ! -f "$f" ]] || say "  reply to round $((n - 1)): $f"
 
-cmd_fix() {
-  local spec run j status root art opus sol text resp
-  spec="$(resolve_spec "${1:-}")" || exit 1
-  run="$(task_of "$spec")"; j="$(task_json "$run")"
-  status="$(jq -r '.status' <<<"$j")"
-  case "$status" in
-    review|done|failed|cancelled) ;;
-    waiting) die "task $run waits for an answer or has an open session; answer or finish it in the cockpit first" ;;
-    *) die "task $run is $status; wait until it stops: scripts/feature wait $spec" ;;
-  esac
-  [[ -z "$OPT_NOTE" || -f "$OPT_NOTE" ]] || die "note file not found: $OPT_NOTE"
-  root="$(cezar_root)"; art="$root/.ai/cezar/artifacts/$run"
-  opus="$(newest "$art" second-review-opus)"; sol="$(newest "$art" second-review-sol)"
-  [[ -n "$opus$sol" ]] || die "no second-review-*.md report in $art; nothing to send back"
-
-  text="The second reviews of this branch asked for changes. The spec is $spec. Read AGENTS.md first.
-
-Read these reports:${opus:+
-- $opus}${sol:+
-- $sol}
-
-Fix every blocker and major, each with a test that fails without the fix. Fix a minor when it is cheap.
-Leave findings that only the owner can resolve. If a finding is wrong, do not change the code for it.
-Run \`npm run check && npm test\` until both pass. Commit on this branch; do not push and do not touch main.
-Then write $art/fix-reply-<n>.md (<n> is 1 or the next free number): one line per finding id with
-\"fixed in <commit>\", \"declined: <reason>\" or \"left: <reason>\". End your turn with that file's path."
-  [[ -z "$OPT_NOTE" ]] || text+=$'\n\nThe owner decided:\n\n'"$(cat "$OPT_NOTE")"
-
-  # runner claude: the implementer. The task's last session is a reviewer's and must not be reopened for this.
-  resp="$(curl -sS -m 30 -X POST -H 'content-type: application/json' \
-    -d "$(jq -n --arg t "$text" '{runner: "claude", text: $t}')" "$CEZ_URL/api/v1/runs/$run/continue")" \
-    || die "Cezar did not accept the fix request"
-  [[ "$(jq -r '.error // empty' <<<"$resp" 2>/dev/null)" == "" ]] || die "Cezar answered: $(jq -r .error <<<"$resp")"
-  say "Sent task $run back to the implementer (Claude) with the newest second reviews."
-  say "Wait for it:   scripts/feature wait $spec"
-  say "When it stops: read the fix-reply file, then get a fresh second review in the worktree:"
-  say "               (cd $(jq -r '.worktreePath // "<worktree>"' <<<"$j") && scripts/dev.sh review $spec)"
-  say "The session stays open after the fix; close it with Finish in the cockpit."
+  if [[ "$missing" == 1 && "$all" =~ ^(MISSING\ )+$ ]]; then
+    say "Next: implementation or fixes are in progress, or the reviews of round $n have not run. See the ledger."
+  elif [[ "$missing" == 1 ]]; then
+    say "Next: a review of round $n is missing. Run that reviewer."
+  elif [[ "$none" == 1 ]]; then
+    say "Next: a reviewer gave no verdict. Run that reviewer once more; if it fails again, the owner decides."
+  elif [[ "$open" == 0 ]]; then
+    say "Next: both reviews approve. Hand over for the test by hand: the air-test-handoff skill."
+  elif (( n <= MAX_FIX_ROUNDS )); then
+    say "Next: fix round $n of $MAX_FIX_ROUNDS. A sub-agent fixes from both reports and writes $dir/fix-reply-$n.md; then checks and review round $((n + 1))."
+  else
+    say "Next: $MAX_FIX_ROUNDS fix rounds are used and a review still asks for changes. Do not hand over for testing."
+    say "      The owner decides: accept the branch as it is, or name what to fix."
+  fi
 }
 
 # ---------------------------------------------------------------- arguments
@@ -396,8 +399,8 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --writer)    OPT_WRITER="${2:?--writer needs a value}"; shift 2 ;;
     --reviewer)  OPT_REVIEWER="${2:?--reviewer needs a value}"; shift 2 ;;
-    --timeout)   OPT_TIMEOUT="${2:?--timeout needs minutes}"; shift 2 ;;
-    --note)      OPT_NOTE="${2:?--note needs a file}"; shift 2 ;;
+    --model)     OPT_MODEL="${2:?--model needs a value}"; shift 2 ;;
+    --round)     OPT_ROUND="${2:?--round needs a number}"; shift 2 ;;
     -h|--help)   sed -n '2,/^set -euo/{/^set -euo/d;s/^# \{0,1\}//;p}' "${BASH_SOURCE[0]}"; exit 0 ;;
     *)           ARGS+=("$1"); shift ;;
   esac
@@ -407,11 +410,11 @@ command -v jq >/dev/null || die "jq is needed"
 case "${ARGS[0]:-list}" in
   list)   cmd_list ;;
   audit)  cmd_audit "${ARGS[1]:-}" ;;
-  queue)  cmd_queue "${ARGS[1]:-}" ;;
+  approve) cmd_approve "${ARGS[1]:-}" ;;
+  start)  cmd_start "${ARGS[1]:-}" ;;
+  review) cmd_review "${ARGS[1]:-}" ;;
   reject) cmd_reject "${ARGS[1]:-}" ;;
   done)   cmd_done "${ARGS[1]:-}" ;;
   status) cmd_status "${ARGS[1]:-}" ;;
-  wait)   cmd_wait "${ARGS[1]:-}" ;;
-  fix)    cmd_fix "${ARGS[1]:-}" ;;
   *)      die "unknown command: ${ARGS[0]} (see --help)" ;;
 esac

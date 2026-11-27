@@ -1,8 +1,0 @@
-{
-  "skillsRepos": [
-    { "repo": "open-mercato/skills", "ref": "7e6b9de567a73bcc9373b889231bc0efafe1bb30" }
-  ],
-  "defaultRunner": "claude",
-  "baseBranch": "main",
-  "requiredChecks": ["npm run check", "npm test"]
-}

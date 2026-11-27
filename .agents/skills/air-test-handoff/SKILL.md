@@ -27,10 +27,10 @@ The AIR steps (2 to 5) apply only when the spec has a "Check in AIR" section.
 ## Steps
 
 1. **Preconditions.** In the branch's worktree: `npm run check` and `npm test` pass, and the second review has no
-   open blocker. Read the newest `second-review-opus-<n>.md` and `second-review-sol-<n>.md` in the task's
-   artifacts (`.ai/cezar/artifacts/<task>/`): both must end in "approve", or the user accepted the branch at
-   Cezar's "Reviews not clean" question. Show the user the "For the owner" items and `for-the-owner.md` before
-   the hand test. If a precondition fails, say so and stop.
+   open blocker. `scripts/feature status <spec>` names the reviews of the last round
+   (`review-<round>-<reviewer>.md` in `.ai/runs/<spec name>/` of the main checkout): both must end in
+   `VERDICT: APPROVED`, or the user accepted the branch as it is when the `implement-spec` skill reported it.
+   Show the user the "For the owner" items and `for-the-owner.md` before the hand test. If a precondition fails, say so and stop.
 2. **Put the branch where AIR runs it.** Ask the user where their AIR runs if you do not know; do not guess from
    the files you can see.
    - AIR reads the same machine's `~/.jetbrains/acp.json` (Linux, macOS, or an IDE running inside WSL):

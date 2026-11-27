@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The development agent: pi-junie's Pi, used to work ON pi-junie. Interactive, or headless for
-# audits, reviews and Cezar steps with `runner: pi` (scripts/dev.sh sets CEZ_PI_BIN to this file).
+# audits and reviews (scripts/feature audit, scripts/feature review).
 #
 #   scripts/pi-jbai                                         interactive; pick a model with /model
 #   scripts/pi-jbai --print --model jetbrains-ai/claude-opus-5-5 "say ok"
