@@ -113,7 +113,7 @@ svg .c-ide { fill: var(--ide); } svg .c-bridge { fill: var(--bridge); } svg .c-p
 		<div class="eyebrow">Architecture · package inventory updated 2026-11-27</div>
 		<h1>pi-junie</h1>
 		<p class="lede">Pi, the open coding agent, runs in-process as an ACP v1 agent of JetBrains AIR. A bridge translates between AIR's protocol and Pi's SDK; Junie's behavior (models, Default group, Eco, cost savings, configuration, changed-file reports) is added around it as Pi plugins. Pi itself is never modified.</p>
-		<div class="facts"><span><b>6</b> packages</span><span><b>~10k</b> lines of TypeScript</span><span><b>240</b> offline tests</span><span><b>Pi 1.5.2</b> SDK</span><span><b>ACP v1</b> + AIR <code>_meta</code></span></div>
+		<div class="facts"><span><b>6</b> packages</span><span><b>~10k</b> lines of TypeScript</span><span><b>247</b> offline tests</span><span><b>Pi 1.5.2</b> SDK</span><span><b>ACP v1</b> + AIR <code>_meta</code></span></div>
 	</header>
 
 	<section>
@@ -344,8 +344,8 @@ svg .c-ide { fill: var(--ide); } svg .c-bridge { fill: var(--bridge); } svg .c-p
 
 	<section>
 		<h2>Testing</h2>
-		<p class="prose">All tests run offline: a fake LLM proxy speaks the vendor listings and Anthropic's streaming format (including a broken stream), a memory wire stands in for AIR, and fixtures extracted from real Junie ↔ AIR recordings are replayed against the bridge. Workspace verification: 240 tests passed, with one optional real-plugin bridge test skipped; all six packages type-check. Live checks happen by hand on each feature's supported surfaces. Run details needs fullscreen/regular Pi selection and copy checks, not AIR testing at this stage.</p>
-		<div class="chips"><span class="chip">bridge 155 (+1 skipped)</span><span class="chip">junie-config 23</span><span class="chip">junie-cost 4</span><span class="chip">plugin-manager 4</span><span class="chip">run-details 54</span><span class="chip">jetbrains-ai: type-check only</span><span class="chip">architecture boundaries (5, included in bridge)</span></div>
+		<p class="prose">All tests run offline: a fake LLM proxy speaks the vendor listings and Anthropic's streaming format (including a broken stream), a memory wire stands in for AIR, and fixtures extracted from real Junie ↔ AIR recordings are replayed against the bridge. Workspace verification: 247 tests passed, with one optional real-plugin bridge test skipped; all six packages type-check. Live checks happen by hand on each feature's supported surfaces. Run details needs fullscreen/regular Pi selection and copy checks, not AIR testing at this stage.</p>
+		<div class="chips"><span class="chip">bridge 155 (+1 skipped)</span><span class="chip">junie-config 23</span><span class="chip">junie-cost 4</span><span class="chip">plugin-manager 4</span><span class="chip">run-details 61</span><span class="chip">jetbrains-ai: type-check only</span><span class="chip">architecture boundaries (5, included in bridge)</span></div>
 	</section>
 
 	<section>

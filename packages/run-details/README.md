@@ -30,7 +30,7 @@ capability change here. AIR's front end is deferred to the dependent spec
 
 - Up/Down move one wrapped line; PageUp/PageDown move one visible body page. These use Pi's configured selection
   bindings. Home/End reach the first/last page.
-- The overlay stays within the terminal, wraps full values instead of truncating them, and adjusts after resize.
+- The overlay stays within the terminal, hard-wraps full values without dropping spaces, and adjusts after resize.
   Very short terminals omit the title/instructions but retain a report row.
 - Esc (or Pi's configured selection-cancel binding) closes it and restores editor focus. Reopening collects a
   fresh snapshot, including the current session after a switch or resume.
@@ -62,8 +62,9 @@ The heading is `Pi-junie run details`, followed by these groups in order:
 | Logs | Application log, ACP wire log, optional Junie prompt usage log |
 
 Missing facts remain explicit: `unavailable`, `not created yet`, `in-memory` or `not applicable`. A reserved
-transcript filename is not called an existing file, and no guessed transcript name is constructed. Start time
-is an estimate from one wall-clock/uptime sample, not an OS-verified timestamp.
+transcript filename is not called an existing file, and no guessed transcript name is constructed. The transcript
+directory is its containing path, not a claim that the directory already exists. Start time is an estimate from
+one wall-clock/uptime sample, not an OS-verified timestamp.
 
 Parent executable discovery uses `/proc` on Linux/WSL, a shell-free `ps` query on macOS, or PowerShell/CIM's
 `ExecutablePath` on Windows. The total probe budget is at most two seconds; denied permissions, missing utilities,

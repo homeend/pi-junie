@@ -1,6 +1,29 @@
-import { Key, matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type KeybindingsManager } from "@earendil-works/pi-tui";
+import { Key, matchesKey, truncateToWidth, visibleWidth, type Component, type KeybindingsManager } from "@earendil-works/pi-tui";
 
 interface ViewerRuntime { terminal: { rows: number }; requestRender(): void }
+
+/** Hard-wrap the already control-escaped report: word wrapping would discard path whitespace. */
+function wrapReport(report: string, width: number): string[] {
+	const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+	const lines: string[] = [];
+	for (const source of report.split("\n")) {
+		let line = "";
+		let columns = 0;
+		for (const { segment } of segmenter.segment(source)) {
+			// A wide grapheme cannot fit a one-column terminal. Show a lossless visible escape.
+			const parts = visibleWidth(segment) > width
+				? [...segment].flatMap((c) => [...`\\u{${c.codePointAt(0)!.toString(16)}}`])
+				: [segment];
+			for (const part of parts) {
+				const size = visibleWidth(part);
+				if (columns + size > width) { lines.push(line); line = ""; columns = 0; }
+				line += part; columns += size;
+			}
+		}
+		lines.push(line); // Retain blank lines, all-space components and trailing spaces too.
+	}
+	return lines;
+}
 
 /** A transient snapshot, not an editor, message, widget or clipboard implementation. */
 export class RunDetailsViewer implements Component {
@@ -24,12 +47,7 @@ export class RunDetailsViewer implements Component {
 		const chrome = height >= 3;
 		this.capacity = height - (chrome ? 2 : 0);
 		if (this.width !== columns) {
-			// A two-column grapheme cannot fit a one-column terminal. Use a lossless visible escape,
-			// not truncation; ordinary widths retain the complete original printable characters.
-			const text = columns === 1 ? [...new Intl.Segmenter().segment(this.report)].map(({ segment }) =>
-				visibleWidth(segment) > columns ? [...segment].map((c) => `\\u{${c.codePointAt(0)!.toString(16)}}`).join("") : segment,
-			).join("") : this.report;
-			this.lines = wrapTextWithAnsi(text, columns);
+			this.lines = wrapReport(this.report, columns);
 			this.width = columns;
 		}
 		this.clamp();

@@ -66,8 +66,7 @@ describe("interactive command contract", () => {
 			const sample = vi.mocked(diagnostics.sampleRunDetailsProcess).mock.results[0].value;
 			expect(vi.mocked(diagnostics.collectRunDetails).mock.calls[0][1]?.sampleProcess?.()).toBe(sample);
 			expect(host.logs.promptUsage.destination).toEqual({ kind: "file", path: join(dir, "logs", `log-prompt-${new Date(sample.nowMs).toISOString().slice(0, 10)}-pid-${sample.pid}.log`) });
-			s.notify("later informational status", "info");
-			expect(s.viewer().render(240).join("\n")).toBe(report);
+			expect(s.notify).not.toHaveBeenCalled(); // The report uses only the overlay, never a notification.
 			s.viewer().handleInput?.("\x1b");
 			await pending;
 			expect(s.closed()).toBe(true);

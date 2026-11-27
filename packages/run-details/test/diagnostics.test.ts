@@ -1,6 +1,7 @@
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { VERSION } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { collectRunDetails, formatRunDetails, resolvePromptUsageLog, sampleRunDetailsProcess, type RunDetailsDeps } from "pi-junie-run-details/diagnostics";
@@ -33,6 +34,14 @@ describe("shared diagnostic snapshot", () => {
 		expect(field(s, "projectPath")).toEqual(known("/session project"));
 		expect(field(s, "agentDirectory")).toEqual(known("/active/agent"));
 		expect(field(s, "transcriptFile")).toEqual(known("/sessions/actual.jsonl"));
+	});
+
+	it("keeps default dependencies when partial overrides explicitly contain undefined", async () => {
+		const h = host();
+		h.session.transcriptFile = known(fileURLToPath(import.meta.url));
+		const s = await collectRunDetails(h, { sampleProcess: undefined, parentExecutable: async () => undefined, fileStatus: undefined });
+		expect(field(s, "pid")).toEqual(known(String(process.pid)));
+		expect(field(s, "transcriptFile").state).toBe("known");
 	});
 
 	it("sampler uses the running process, not an argv/environment dump", () => {

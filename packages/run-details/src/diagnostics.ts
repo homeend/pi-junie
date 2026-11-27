@@ -115,7 +115,11 @@ function logDetail(info: LogInfo | undefined, deps: RunDetailsDeps): DetailValue
 }
 
 export async function collectRunDetails(host: RunDetailsHost, overrides: Partial<RunDetailsDeps> = {}): Promise<RunDetailsSnapshot> {
-	const deps: RunDetailsDeps = { sampleProcess: sampleRunDetailsProcess, parentExecutable, fileStatus, ...overrides };
+	const deps: RunDetailsDeps = {
+		sampleProcess: overrides.sampleProcess ?? sampleRunDetailsProcess,
+		parentExecutable: overrides.parentExecutable ?? parentExecutable,
+		fileStatus: overrides.fileStatus ?? fileStatus,
+	};
 	const p = deps.sampleProcess();
 	let parent: string | undefined;
 	try { parent = await deps.parentExecutable(p.ppid, p.platform, 2000); } catch { /* Optional metadata only. */ }

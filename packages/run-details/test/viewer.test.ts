@@ -29,6 +29,34 @@ describe("bounded read-only viewer", () => {
 		expect(pages.join("\n")).not.toContain("…");
 	});
 
+	it.each([
+		"/first second/end", "/first  second/end", "/first/            /end", "/first/end   ",
+		"/first/\u00a0\u00a0second/end", "/first e\u0301 界/end  ",
+	])("preserves every printable character in %j across scrolling and resizing", (path) => {
+		const text = `Heading\nProject path: ${path}\n\nTranscript file: ${path}\n   `;
+		const s = fixture();
+		const viewer = new RunDetailsViewer(text, s.tui, new KeybindingsManager(TUI_KEYBINDINGS), s.done);
+		for (const [width, rows] of [[20, 5], [9, 6], [40, 9], [20, 5]]) {
+			s.tui.terminal.rows = rows;
+			viewer.render(width); // Resize while at the previous view's end, then read the whole snapshot.
+			viewer.handleInput("\x1b[H");
+			// Count rows using a separate tall viewport, not the chrome (which can itself be truncated).
+			const fullView = new RunDetailsViewer(text, { ...s.tui, terminal: { rows: 1000 } }, new KeybindingsManager(TUI_KEYBINDINGS), s.done);
+			const total = fullView.render(width).length - 2;
+			const lastOffset = Math.max(0, total - (rows - 4));
+			const complete: string[] = [];
+			for (let offset = 0; offset <= lastOffset; offset++) {
+				const lines = viewer.render(width);
+				expect(lines.length).toBeLessThanOrEqual(rows - 2);
+				expect(lines.every((line) => visibleWidth(line) <= width)).toBe(true);
+				const body = lines.slice(1, -1);
+				if (offset === lastOffset) complete.push(...body);
+				else { complete.push(body[0]); viewer.handleInput("\x1b[B"); }
+			}
+			expect(complete.join("")).toBe(text.replaceAll("\n", ""));
+		}
+	});
+
 	it("Up/Down, pages and Home/End move wrapped lines/pages and clamp both ends", () => {
 		const s = fixture(); const initial = s.body();
 		s.viewer.handleInput("\x1b[B");

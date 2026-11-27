@@ -37,6 +37,7 @@ export default function runDetails(pi: ExtensionAPI): void {
 				projectPath: ctx.cwd, agentDirectory: read(() => resolve(sample.cwd, getAgentDir()), ""),
 				session: {
 					id: read(() => ctx.sessionManager.getSessionId(), ""), transcriptFile,
+					// This is the containing path, not a directory-existence claim (the file may be unwritten).
 					// getSessionDir() may be the destination for new sessions, not a resumed file's parent.
 					transcriptDirectory: transcriptFile.state === "in-memory" ? { state: "in-memory" }
 						: transcriptFile.value ? { state: "known", value: dirname(transcriptFile.value) } : detail(() => ctx.sessionManager.getSessionDir()),
