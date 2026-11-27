@@ -18,6 +18,7 @@ export type GoalTransitionRequest =
       nextGoal: ThreadGoal;
       source: GoalEntrySource;
     }
+  | { kind: "edit_objective"; objective: string; source: GoalEntrySource }
   | { kind: "clear"; source: GoalEntrySource }
   | { kind: "abort_pause" }
   | { kind: "resume_active" }
@@ -37,6 +38,7 @@ export type GoalTransitionRequest =
 
 type GoalTransitionPlanBase = {
   source: GoalEntrySource;
+  forceSet?: boolean;
   beforePersist: GoalTransitionEffect[];
   afterPersist: GoalTransitionEffect[];
 };
@@ -153,7 +155,7 @@ function deriveGoalWithStatus(current: ThreadGoal, status: GoalStatus): ThreadGo
   const next = cloneGoal(current);
   next.status = statusAfterBudgetLimit(status, next.usage.tokensUsed, next.tokenBudget);
   delete next.waitingReason;
-  next.updatedAt = unixSeconds();
+  next.updatedAt = Math.max(current.updatedAt, unixSeconds());
   return next;
 }
 
@@ -329,6 +331,18 @@ export function planGoalTransition(
   request: GoalTransitionRequest,
 ): GoalTransitionPlan {
   switch (request.kind) {
+    case "edit_objective": {
+      requireCurrentGoal(current, request.kind);
+      // Deliberately bypass set/replacement effects: an edit does not touch
+      // accounting anchors, recovery, warning markers or delivery ownership.
+      const nextGoal = cloneGoal(current);
+      nextGoal.objective = request.objective;
+      nextGoal.updatedAt = Math.max(current.updatedAt, unixSeconds());
+      return {
+        persist: "set", nextGoal, source: request.source, forceSet: true,
+        beforePersist: [], afterPersist: [],
+      };
+    }
     case "clear":
       return {
         persist: "clear",

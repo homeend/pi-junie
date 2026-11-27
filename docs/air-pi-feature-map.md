@@ -25,7 +25,7 @@ AIR.
 | Session archive / rename / delete | Bridge (file level); Pi core has names | Not yet; archive has no Pi equivalent |
 | Session fork | Pi core (`forkFrom`, branching) | Partly (whole conversation, into the project or an AIR worktree); fork point not yet |
 | Steering | Pi core (`steer`) | Done (AIR does not send it yet) |
-| Goal mode | **Plugin**: `@narumitw/pi-goal` or `pi-codex-goal` | Not yet; plugin + mapping |
+| Goal mode | **Copied Pi plugin**: `pi-junie-goal` (from `pi-codex-goal@0.7.8`) + pending bridge adapter | Runtime/control API available for interactive/headless Pi on Node 24+; AIR loading, setup/state/control, permissions and USD limits **not yet** (companion `.ai/specs/2026-11-26-goal-setup-state-and-control.md`). Reviews and plain-Pi hand checks remain separate gates. |
 | Plans / plan review / plan files | **Plugin**: todo list `@juicesharp/rpiv-todo`; plan mode `@narumitw/pi-plan-mode` | Todo list and plan mode + review done; plan files not yet |
 | Permission requests | Bridge (Pi has no permissions) | Done |
 | Brave mode (Safe / Auto / Brave) | Bridge (our gate); optional rules plugin `@gotgenes/pi-permission-system` | Done (Auto = rule-based read-only commands) |
@@ -57,12 +57,21 @@ implemented AIR feature.
 - **Native subagent sessions**: `@tintinweb/pi-subagents` 0.26 (24k/wk). In-process children on the bridge's model
   runtime; the bridge adopts each child session, mirrors it to AIR's child session, gates its tools. Done.
 - **Goal mode** (AIR: goal setup form → goal state/control, Brave Mode + cost cap in the setup form):
-  - `@narumitw/pi-goal` 0.55 (10k/wk): custom entry `goal-state {goal}`, status
-    `active|paused|blocked|usage_limited|budget_limited|complete`, run events on `pi.events`. Shares a mutex channel
-    with `@narumitw/pi-plan-mode` and `@narumitw/pi-usage` (works best with them).
-  - `pi-codex-goal` 0.7 (1.2k/wk): tools `get_goal`/`create_goal`/`update_goal`, entry `ThreadGoal{objective, status,
-    tokenBudget, usage}`; Codex-shaped like AIR's goal.
-  - Bridge: AIR's `goal` command + setup form → plugin's goal; goal state from the custom entry → AIR goal updates.
+  - Selected runtime: local `packages/goal` (`pi-junie-goal`), maintained MIT copy of inspected
+    `pi-codex-goal@0.7.8`. Native `/goal`, `/create-goal`, `get_goal`/`create_goal`/`update_goal` and version-1
+    `pi-codex-goal` entries are retained; adds user-controlled objective-preserving edit and observable,
+    per-session controls. No `edit_goal` tool. Native budgeting remains input+output tokens, never USD.
+  - Smaller options (Pi core, unchanged adoption/settings, conversion and add-on) cannot provide the private
+    objective-only transition plus live control API; the [runtime spec](../.ai/specs/2026-11-26-goal-runtime-controls.md)
+    records the source evidence, alternative `@narumitw/pi-goal@0.55.5` and owner-approved copy decision.
+  - Interactive/headless Pi works on Node 24+; Node 22 workspace tooling still runs, but runtime contracts
+    explicitly skip and the guarded entry registers no goal tools/commands. Static `/create-goal` remains
+    discoverable there and must not be used. The original and copy must never run together: Pi leaves both
+    handlers alive despite tool-conflict diagnostics, risking duplicate work. See the [package README](../packages/goal/README.md).
+  - **AIR mapping pending**, not advertised/loaded by this package. The
+    [companion spec](../.ai/specs/2026-11-26-goal-setup-state-and-control.md) owns explicit loading/exclusion,
+    feature switches, setup forms, permission policy, live state/control and USD accounting. No AIR hand test
+    is available from the runtime alone; independent reviews and plain-Pi hand checks are separate gates.
 - **Plans** (AIR: `plan` session updates with entries/status, plan review via permission, plan file link):
   - Todo/plan entries: `@juicesharp/rpiv-todo` 2.15 (15.7k/wk), tool `todo` with
     `details.tasks: {id, subject, status: pending|in_progress|completed|deleted}[]`, almost 1:1 to ACP plan entries.

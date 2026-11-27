@@ -357,7 +357,7 @@ function suspendGoal(
     goal.blockedReason = reason.trim();
     delete goal.waitingReason;
   }
-  goal.updatedAt = unixSeconds();
+  goal.updatedAt = Math.max(current.updatedAt, unixSeconds());
   return {
     ok: true,
     message: waiting
@@ -411,7 +411,7 @@ export function updateGoalStatus(
     const goal = cloneGoal(current);
     goal.status = "complete";
     delete goal.waitingReason;
-    goal.updatedAt = unixSeconds();
+    goal.updatedAt = Math.max(current.updatedAt, unixSeconds());
     return {
       ok: true,
       message: "Goal marked complete.",
@@ -427,7 +427,7 @@ export function updateGoalStatus(
   } else {
     goal.status = statusAfterBudgetLimit(status, goal.usage.tokensUsed, goal.tokenBudget);
   }
-  goal.updatedAt = unixSeconds();
+  goal.updatedAt = Math.max(current.updatedAt, unixSeconds());
 
   return {
     ok: true,
@@ -471,7 +471,7 @@ export function applyUsage(
   goal.usage.tokensUsed += tokens;
   goal.usage.activeSeconds += seconds;
   goal.status = statusAfterBudgetLimit(goal.status, goal.usage.tokensUsed, goal.tokenBudget);
-  goal.updatedAt = unixSeconds();
+  goal.updatedAt = Math.max(current.updatedAt, unixSeconds());
 
   const crossedBudget =
     current.status === "active" && wasUnderBudget && goal.status === "budgetLimited";

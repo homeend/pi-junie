@@ -62,7 +62,7 @@ export type AgentEndMessage = {
 
 export type StaleQueuedWorkEvent =
   | { type: "runnableWorkStarted" }
-  | { type: "staleWorkStarted"; goalId: string }
+  | { type: "staleWorkStarted"; goalId: string; revokeRunnableWork?: boolean }
   | { type: "contextAbort"; currentTurnIndex: number | null }
   | { type: "userInputClearAbort" }
   | { type: "extensionContinuationClearAbort" }

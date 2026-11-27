@@ -64,13 +64,14 @@ for now. `PI_AIR_JUNIE_COST=0` leaves it out.
 - Pi state for the bridge is kept apart from your `~/.pi/agent` (in `~/.pi/pi-junie/`), so your own Pi
   logins are never sent to AIR's proxy.
 
-## Plain Pi interactive commands
+## Plain Pi plugins
 
 The workspace also contains plugins that work without AIR. From the repository root, after installing dependencies:
 
 ```bash
 pi -e ./packages/plugin-manager   # /plugins: enable or disable installed Pi packages
 pi -e ./packages/run-details      # /run-details: read-only process/session/log-location snapshot
+pi -e ./packages/goal             # Node 24+: native goals, tools and /goal edit; remove pi-codex-goal first
 ```
 
 `/run-details` takes no arguments and opens a scrollable viewer: Up/Down, PageUp/PageDown, Home/End; Esc closes it.
@@ -79,6 +80,16 @@ It needs no model credentials, creates no diagnostic files/logs, and shows full 
 It is TUI-only; `pi -p "/run-details"`, RPC and JSON are not diagnostic interfaces. This package alone adds nothing
 in AIR; that front end awaits the dependent spec `.ai/specs/2026-11-27-air-run-details-command.md` (not shipped here).
 See [Run details](packages/run-details/README.md) for fields, truthful logging states and copying limitations.
+
+[Goal runtime](packages/goal/README.md) (`pi-junie-goal`, maintained copy of `pi-codex-goal@0.7.8`) supports
+interactive and headless Pi on Node 24+, with native `/goal`, `/create-goal`, existing tools, objective-preserving
+`/goal edit` and an observable host control API. Disable/uninstall the original first: loading both keeps two
+runtimes alive and can duplicate continuation. Load the copy only once; `scripts/dev.sh cli-test <worktree>`
+already includes it. Node 22 workspace checks remain supported, but runtime tests explicitly skip there and the
+entry warns without registering tools/commands. Static `/create-goal` discovery still appears on Node <24;
+do not use it until Node 24+. This package alone adds **nothing in AIR**: mapping awaits the companion spec
+`.ai/specs/2026-11-26-goal-setup-state-and-control.md`. Independent reviews and plain-Pi hand checks remain
+separate gates; no owner hand checks are claimed here.
 
 ## Layout
 
@@ -98,6 +109,7 @@ packages/bridge/           pi-junie, the ACP bridge (package "pi-junie")
 packages/junie-cost/       Junie Cost, built-in plugin (copy of junie-pi's package, adapted here)
 packages/junie-config/     Junie Config, built-in plugin: Junie's settings, keys and model profiles applied to Pi
 packages/jetbrains-ai/     JetBrains AI provider (copy of junie-pi's package), used with JUNIE_API_KEY
+packages/goal/             pi-junie-goal, maintained pi-codex-goal copy: Node 24+ native runtime/control API; AIR mapping pending
 packages/plugin-manager/   /plugins for Pi in the terminal: switch installed Pi packages on and off from inside Pi
 packages/run-details/      /run-details for interactive Pi: transient diagnostics; shared collector, AIR front end pending
 ```

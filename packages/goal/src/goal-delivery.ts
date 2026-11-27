@@ -63,20 +63,34 @@ export function goalDeliveryDetails(message: GoalDeliveryMessage): GoalDeliveryD
     : null;
 }
 
+interface GoalDeliveryHooks {
+  onChange: () => void;
+  continuationAllowed: () => boolean;
+  beforeDispatch: () => void;
+  onStarted: () => void;
+}
+
 /** Own only deliveries this runtime enqueued in the current goal activation. */
 export function createGoalDeliveries(
   pi: Pick<ExtensionAPI, "sendMessage">,
   getGoal: () => ThreadGoal | null,
+  hooks: GoalDeliveryHooks,
 ): GoalDeliveries {
-  return new DeliveryTracker(pi, getGoal);
+  return new DeliveryTracker(pi, getGoal, hooks);
 }
 
 class DeliveryTracker implements GoalDeliveries {
   private readonly pi: Pick<ExtensionAPI, "sendMessage">;
   private readonly getGoal: () => ThreadGoal | null;
-  constructor(pi: Pick<ExtensionAPI, "sendMessage">, getGoal: () => ThreadGoal | null) {
+  private readonly hooks: GoalDeliveryHooks;
+  constructor(
+    pi: Pick<ExtensionAPI, "sendMessage">,
+    getGoal: () => ThreadGoal | null,
+    hooks: GoalDeliveryHooks,
+  ) {
     this.pi = pi;
     this.getGoal = getGoal;
+    this.hooks = hooks;
   }
 
   private generation = randomUUID();
@@ -85,12 +99,17 @@ class DeliveryTracker implements GoalDeliveries {
     { details: ActiveGoalQueuedDetails; prompt: string; started: boolean }
   >();
 
+  hasPending = (): boolean => this.pending.size > 0;
+
   invalidate = (): void => {
     this.generation = randomUUID();
+    const changed = this.hasPending();
     this.pending.clear();
+    if (changed) this.hooks.onChange();
   };
 
   send = (goal: ThreadGoal, kind: GoalDeliveryKind): void => {
+    if (!this.hooks.continuationAllowed()) return;
     const details: ActiveGoalQueuedDetails = {
       kind,
       goalId: goal.goalId,
@@ -101,6 +120,9 @@ class DeliveryTracker implements GoalDeliveries {
     const prompt =
       kind === "continuation" ? compactContinuationPrompt(goal) : continuationPrompt(goal);
     this.pending.set(details.deliveryId, { details, prompt, started: false });
+    this.hooks.onChange();
+    this.hooks.beforeDispatch(); // Observe queue ownership before consequent work.
+    if (!this.hooks.continuationAllowed() || !this.current(details)) return;
     try {
       this.pi.sendMessage(
         { customType: CUSTOM_ENTRY_TYPE, content: prompt, display: false, details },
@@ -108,6 +130,7 @@ class DeliveryTracker implements GoalDeliveries {
       );
     } catch (error) {
       this.pending.delete(details.deliveryId);
+      this.hooks.onChange();
       throw error;
     }
   };
@@ -122,6 +145,7 @@ class DeliveryTracker implements GoalDeliveries {
   };
 
   private readonly current = (details: GoalDeliveryDetails) => {
+    if (!this.hooks.continuationAllowed()) return undefined;
     const goal = this.getGoal();
     const delivery = this.matching(details);
     return goal?.status === "active" &&
@@ -138,10 +162,13 @@ class DeliveryTracker implements GoalDeliveries {
       // A duplicate cannot become another runnable delivery, even before finalization.
       if (this.matching(details)) {
         this.pending.delete(details.deliveryId);
+        this.hooks.onChange();
       }
       return false;
     }
     delivery.started = true;
+    this.hooks.onStarted();
+    this.hooks.onChange();
     return true;
   };
 
@@ -149,12 +176,19 @@ class DeliveryTracker implements GoalDeliveries {
     const delivery = this.current(details);
     if (this.matching(details)) {
       this.pending.delete(details.deliveryId);
+      this.hooks.onChange();
     }
-    return delivery?.started === true ? delivery.prompt : null;
+    // Let observers edit/clear/deny before rendering the final persisted payload.
+    this.hooks.beforeDispatch();
+    const goal = this.getGoal();
+    return delivery?.started === true && this.hooks.continuationAllowed() &&
+      goal?.status === "active" && goal.goalId === details.goalId &&
+      details.generation === this.generation ? delivery.prompt : null;
   };
 
   retireQueued = (): boolean => {
     let needsFullGoal = false;
+    let changed = false;
     // agent_end closes the native run. Any owned delivery that never started
     // (for example discarded by native Alt+Up) cannot keep Goal wedged queued.
     for (const [id, delivery] of this.pending) {
@@ -163,12 +197,15 @@ class DeliveryTracker implements GoalDeliveries {
       }
       needsFullGoal ||= delivery.details.kind !== "continuation";
       this.pending.delete(id);
+      changed = true;
     }
+    if (changed) this.hooks.onChange();
     return needsFullGoal;
   };
 }
 
 export interface GoalDeliveries {
+  hasPending: () => boolean;
   send: (goal: ThreadGoal, kind: GoalDeliveryKind) => void;
   start: (details: GoalDeliveryDetails) => boolean;
   finish: (details: GoalDeliveryDetails) => string | null;

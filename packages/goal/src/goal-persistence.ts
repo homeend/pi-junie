@@ -13,6 +13,7 @@ import { CUSTOM_ENTRY_TYPE, type GoalEntrySource, type ThreadGoal } from "./type
 
 interface GoalPersistenceDeps {
   pi: Pick<ExtensionAPI, "appendEntry">;
+  onChange?: () => void;
 }
 
 function canPersistRuntimeUsageEntry(
@@ -38,7 +39,11 @@ export function createGoalPersistence(deps: GoalPersistenceDeps): GoalPersistenc
   const getGoal = (): ThreadGoal | null => (goal ? cloneGoal(goal) : null);
 
   const setGoalSnapshot = (nextGoal: ThreadGoal | null): void => {
+    const changed = goal === null || nextGoal === null
+      ? goal !== nextGoal
+      : !goalsEquivalent(goal, nextGoal);
     goal = nextGoal ? cloneGoal(nextGoal) : null;
+    if (changed) deps.onChange?.();
   };
 
   const syncPersistedSnapshot = (snapshot: ThreadGoal | null): void => {
@@ -46,17 +51,17 @@ export function createGoalPersistence(deps: GoalPersistenceDeps): GoalPersistenc
     lastRuntimePersistAt = null;
   };
 
-  const flushGoalPersistence = (source: GoalEntrySource): boolean => {
+  const flushGoalPersistence = (source: GoalEntrySource, forceSet = false): boolean => {
     if (!goal) {
       return false;
     }
-    if (lastPersistedGoal && goalsEquivalent(goal, lastPersistedGoal)) {
+    if (!forceSet && lastPersistedGoal && goalsEquivalent(goal, lastPersistedGoal)) {
       return false;
     }
 
     deps.pi.appendEntry(
       CUSTOM_ENTRY_TYPE,
-      source === "runtime" && canPersistRuntimeUsageEntry(goal, lastPersistedGoal)
+      !forceSet && source === "runtime" && canPersistRuntimeUsageEntry(goal, lastPersistedGoal)
         ? runtimeUsageEntry(goal)
         : setEntry(goal, source),
     );
@@ -77,7 +82,7 @@ export function createGoalPersistence(deps: GoalPersistenceDeps): GoalPersistenc
   };
 
   const clearGoalSnapshot = (): void => {
-    goal = null;
+    setGoalSnapshot(null);
     lastPersistedGoal = null;
     lastRuntimePersistAt = null;
   };
@@ -99,7 +104,7 @@ export function createGoalPersistence(deps: GoalPersistenceDeps): GoalPersistenc
 
 export interface GoalPersistence {
   appendClearEntry: (goalId: string | null, source: GoalEntrySource) => void;
-  flushGoalPersistence: (source: GoalEntrySource) => boolean;
+  flushGoalPersistence: (source: GoalEntrySource, forceSet?: boolean) => boolean;
   getGoal: () => ThreadGoal | null;
   maybeFlushRuntimePersistence: (source: GoalEntrySource) => void;
   setGoalSnapshot: (goal: ThreadGoal | null) => void;

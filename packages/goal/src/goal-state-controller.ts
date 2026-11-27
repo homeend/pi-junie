@@ -110,7 +110,7 @@ class StateController implements GoalStateController {
         break;
       case "set":
         this.deps.persistence.setGoalSnapshot(plan.nextGoal);
-        persisted = this.deps.persistence.flushGoalPersistence(plan.source);
+        persisted = this.deps.persistence.flushGoalPersistence(plan.source, plan.forceSet);
         break;
       case "skip":
         break;

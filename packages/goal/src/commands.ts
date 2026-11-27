@@ -11,6 +11,7 @@ export interface CommandHost {
   getGoal: () => ThreadGoal | null;
   setGoal: (goal: ThreadGoal, source: GoalEntrySource, ctx: GoalCommandContext) => void;
   clearGoal: (source: GoalEntrySource, ctx: GoalCommandContext) => void;
+  editObjective: (objective: string, source: GoalEntrySource, ctx: GoalCommandContext) => GoalResult;
   cancelProviderLimitAutoResume: (goalId: string, ctx: GoalCommandContext) => void;
   queueGoalTurn: (goal: ThreadGoal, kind: GoalDeliveryKind, ctx: GoalCommandContext) => GoalResult;
   resumeGoalWithContinuation: (
@@ -20,7 +21,7 @@ export interface CommandHost {
   ) => GoalResult;
 }
 
-const COMMANDS = ["pause", "resume", "resume cancel", "clear", "copy"] as const;
+const COMMANDS = ["pause", "resume", "resume cancel", "clear", "copy", "edit"] as const;
 
 type CopyText = (text: string) => Promise<ClipboardCopyResult>;
 
@@ -119,6 +120,16 @@ export async function handleGoalCommand(
   copyText: CopyText = copyTextToClipboard,
 ): Promise<void> {
   const trimmed = args.trim();
+  if (/^edit(?:\s|$)/.test(trimmed)) {
+    const objective = trimmed.slice(4).trim();
+    if (!objective) {
+      ctx.ui.notify("Usage: /goal edit <objective>", "warning");
+      return;
+    }
+    const result = host.editObjective(objective, "command", ctx);
+    ctx.ui.notify(result.message, result.ok ? undefined : "warning");
+    return;
+  }
   switch (trimmed) {
     case "":
       ctx.ui.notify(formatGoalSummary(host.getGoal()));

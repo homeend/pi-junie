@@ -1,8 +1,9 @@
 import type { ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 
-import { continuationPrompt } from "./prompts.ts";
+import { continuationPrompt, escapeXmlText } from "./prompts.ts";
 import { goalDeliveryDetails, type GoalDeliveries } from "./goal-delivery.ts";
-import { reconstructGoal } from "./state.ts";
+import { isGoalCustomEntry } from "./state.ts";
+import { CUSTOM_ENTRY_TYPE } from "./types.ts";
 import {
   recoveryPhaseBlocksContinuation,
   type GoalRecoveryMachineState,
@@ -19,6 +20,8 @@ interface ContinuationSchedulerDeps {
   staleQueuedWorkGuard: StaleQueuedWorkGuard;
   getCurrentTurnIndex: () => number | null;
   getAgentRunSequence: () => number;
+  continuationAllowed?: () => boolean;
+  onError: (error: unknown) => void;
 }
 
 interface PostCompactContinuationOptions {
@@ -27,21 +30,21 @@ interface PostCompactContinuationOptions {
   prepareContinuation?: () => boolean;
 }
 
-function hasDeliveredObjectiveRefresh(entry: SessionEntry, goalId: string): boolean {
-  if (entry.type !== "custom_message") {
-    return false;
-  }
+function deliveredObjective(entry: SessionEntry, goalId: string): string | null {
+  if (entry.type !== "custom_message") return null;
   const details = goalDeliveryDetails({
-    role: "custom",
-    customType: entry.customType,
-    details: entry.details,
+    role: "custom", customType: entry.customType, details: entry.details,
   });
-  return (
-    details?.kind === "continuation" &&
-    details.lifecycle === "delivered" &&
-    details.goalId === goalId &&
-    details.objectiveRefresh === true
-  );
+  if (
+    !details || details.kind === "stale_continuation" ||
+    details.lifecycle !== "delivered" || details.goalId !== goalId ||
+    (details.kind === "continuation" && details.objectiveRefresh !== true)
+  ) return null;
+  const text = typeof entry.content === "string" ? entry.content
+    : entry.content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
+  // Read the delivered payload, not updatedAt: multiple edits can share a second,
+  // and a set may have changed after an old prompt was captured upstream.
+  return /(?:^|\n)<untrusted_objective>\n([\s\S]*?)\n<\/untrusted_objective>(?:\n|$)/.exec(text)?.[1] ?? null;
 }
 
 export function createContinuationScheduler(
@@ -103,29 +106,49 @@ class ContinuationScheduler {
     this.fullGoalNeededFor = this.deps.getGoal()?.goalId ?? null;
   };
 
+  forgetFullGoal = (): void => {
+    this.fullGoalNeededFor = null;
+  };
+
   restoreCompactionRefresh = (branch: readonly SessionEntry[]): void => {
-    const compactIndex = branch.findLastIndex((entry) => entry.type === "compaction");
-    this.fullGoalNeededFor =
-      compactIndex < 0
-        ? null
-        : (reconstructGoal(branch.slice(0, compactIndex)).goal?.goalId ?? null);
-    if (this.fullGoalNeededFor === null) {
-      return;
+    let goal: ThreadGoal | null = null;
+    let baseline: string | null = null;
+    let compacted = false;
+    // Only selected-branch history is authoritative. Clear and replacement retire
+    // both causes; an actually delivered full objective satisfies both together.
+    for (const entry of branch) {
+      if (entry.type === "custom" && entry.customType === CUSTOM_ENTRY_TYPE && isGoalCustomEntry(entry.data)) {
+        if (entry.data.kind === "clear") {
+          goal = null;
+          baseline = null;
+          compacted = false;
+        } else if (entry.data.kind === "set") {
+          if (goal?.goalId !== entry.data.goal.goalId) {
+            baseline = null;
+            compacted = false;
+          }
+          goal = entry.data.goal;
+        }
+      } else if (entry.type === "compaction" && goal) {
+        compacted = true;
+      } else if (goal) {
+        const objective = deliveredObjective(entry, goal.goalId);
+        if (objective !== null) {
+          baseline = objective;
+          compacted = false;
+        }
+      }
     }
-    const goalId = this.fullGoalNeededFor;
-    if (
-      branch.slice(compactIndex + 1).some((entry) => hasDeliveredObjectiveRefresh(entry, goalId))
-    ) {
-      this.fullGoalNeededFor = null;
-    }
+    this.fullGoalNeededFor = goal && (compacted || baseline !== escapeXmlText(goal.objective))
+      ? goal.goalId : null;
   };
 
   // Consume at delivery, not enqueue: compaction may occur with a continuation
   // already queued, and a native retry must not discard the pending refresh.
-  fullPromptForDelivery = (goalId: string): string | null => {
+  fullPromptForDelivery = (goalId: string, fullObjective = false): string | null => {
     const goal = this.deps.getGoal();
     if (
-      this.fullGoalNeededFor !== goalId ||
+      (!fullObjective && this.fullGoalNeededFor !== goalId) ||
       !goal ||
       goal.goalId !== goalId ||
       goal.status !== "active"
@@ -151,6 +174,7 @@ class ContinuationScheduler {
 
   canPlanContinuationFor = (goal: ThreadGoal | null): goal is ThreadGoal => {
     return Boolean(
+      (this.deps.continuationAllowed?.() ?? true) &&
       !this.deps.staleQueuedWorkGuard.isBlockingContinuation() &&
       goal &&
       goal.status === "active" &&
@@ -179,7 +203,8 @@ class ContinuationScheduler {
       this.continuationTimer = null;
       this.continuationScheduledFor = null;
       this.continuationScheduledDelayMs = null;
-      this.maybeContinue(ctx);
+      try { this.maybeContinue(ctx); }
+      catch (error) { this.deps.onError(error); }
     }, delayMs);
     this.continuationTimer.unref();
   };
@@ -217,6 +242,7 @@ class ContinuationScheduler {
     prepareContinuation?: () => boolean,
   ): goal is ThreadGoal => {
     return Boolean(
+      (this.deps.continuationAllowed?.() ?? true) &&
       !this.deps.staleQueuedWorkGuard.isBlockingContinuation() &&
       goal &&
       goal.status === "active" &&
@@ -238,29 +264,40 @@ class ContinuationScheduler {
 
     const goalId = goal.goalId;
     const runFallback = (): void => {
-      this.postCompactContinuationTimer = null;
-      const currentGoal = this.deps.getGoal();
-      if (!currentGoal || currentGoal.status !== "active" || currentGoal.goalId !== goalId) {
-        return;
-      }
-      if (this.deps.getCurrentTurnIndex() !== options.turnIndex) {
-        return;
-      }
-      if (this.deps.getAgentRunSequence() !== options.agentRunSequence) {
-        return;
-      }
-      if (!ctx.isIdle() || ctx.hasPendingMessages()) {
-        this.postCompactContinuationTimer = setTimeout(runFallback, CONTINUATION_RETRY_MS);
-        this.postCompactContinuationTimer.unref();
-        return;
-      }
-      if (options.prepareContinuation && !options.prepareContinuation()) {
-        return;
-      }
-      this.maybeContinue(ctx);
+      try { this.runPostCompactFallback(ctx, goalId, options, runFallback); }
+      catch (error) { this.deps.onError(error); }
     };
 
     this.postCompactContinuationTimer = setTimeout(runFallback, CONTINUATION_RETRY_MS);
     this.postCompactContinuationTimer.unref();
   };
+
+  private runPostCompactFallback(
+    ctx: ExtensionContext,
+    goalId: string,
+    options: PostCompactContinuationOptions,
+    runFallback: () => void,
+  ): void {
+    this.postCompactContinuationTimer = null;
+    if (!(this.deps.continuationAllowed?.() ?? true)) return;
+    const currentGoal = this.deps.getGoal();
+    if (!currentGoal || currentGoal.status !== "active" || currentGoal.goalId !== goalId) {
+      return;
+    }
+    if (this.deps.getCurrentTurnIndex() !== options.turnIndex) {
+      return;
+    }
+    if (this.deps.getAgentRunSequence() !== options.agentRunSequence) {
+      return;
+    }
+    if (!ctx.isIdle() || ctx.hasPendingMessages()) {
+      this.postCompactContinuationTimer = setTimeout(runFallback, CONTINUATION_RETRY_MS);
+      this.postCompactContinuationTimer.unref();
+      return;
+    }
+    if (options.prepareContinuation && !options.prepareContinuation()) {
+      return;
+    }
+    this.maybeContinue(ctx);
+  }
 }

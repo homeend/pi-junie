@@ -107,6 +107,11 @@ class SessionEventHandlers {
     this.deps.stateController.reloadFromSession(ctx);
     this.deps.continuation.restoreCompactionRefresh(ctx.sessionManager.getBranch());
     this.deps.goalAccounting.beginAccounting();
+    const restoredGoalId = this.deps.stateController.getGoal()?.goalId;
+    this.deps.onReconstructed(ctx);
+    // Host initialization may create/replace a goal. API create never supplies an
+    // initial turn; only the record that was actually restored can auto-continue.
+    if (this.deps.stateController.getGoal()?.goalId !== restoredGoalId) return;
     if (this.pauseRestoredOverflow(ctx)) {
       return;
     }
@@ -133,6 +138,9 @@ class SessionEventHandlers {
     this.deps.stateController.reloadFromSession(ctx);
     this.deps.continuation.restoreCompactionRefresh(ctx.sessionManager.getBranch());
     this.deps.goalAccounting.beginAccounting();
+    const restoredGoalId = this.deps.stateController.getGoal()?.goalId;
+    this.deps.onReconstructed(ctx);
+    if (this.deps.stateController.getGoal()?.goalId !== restoredGoalId) return;
     if (this.pauseRestoredOverflow(ctx)) {
       return;
     }

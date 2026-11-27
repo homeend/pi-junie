@@ -69,7 +69,7 @@ export interface GoalRuntimeContinuationPort {
   markContinuationQueued: (goalId: string) => void;
   requireFullGoal: () => void;
   restoreCompactionRefresh: (branch: readonly SessionEntry[]) => void;
-  fullPromptForDelivery: (goalId: string) => string | null;
+  fullPromptForDelivery: (goalId: string, fullObjective?: boolean) => string | null;
   maybeContinue: (ctx: ExtensionContext, duringAgentEnd?: boolean) => void;
   maybeContinueAfterCurrentEvent: (ctx: ExtensionContext) => void;
   maybeContinueAfterPostCompactFallback: (
@@ -175,6 +175,7 @@ export interface GoalRuntimeAgentHandlerContext extends StaleQueuedWorkEffectCon
 }
 
 export interface GoalRuntimeSessionHandlerContext extends StaleQueuedWorkEffectContext {
+  onReconstructed: (ctx: ExtensionContext) => void;
   deliveries: GoalDeliveries;
   runtimeState: Pick<
     GoalRuntimeState,
@@ -217,6 +218,7 @@ export interface GoalRuntimeOverflowRecoveryContext {
 }
 
 export interface GoalRuntimeEventContext {
+  onReconstructed: (ctx: ExtensionContext) => void;
   deliveries: GoalDeliveries;
   pi: ExtensionAPI;
   runtimeState: GoalRuntimeState;

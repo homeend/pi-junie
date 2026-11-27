@@ -218,7 +218,7 @@ svg .c-ide { fill: var(--ide); } svg .c-bridge { fill: var(--bridge); } svg .c-p
 
 	<section>
 		<h2>Packages <span class="path">npm workspace, packages/*</span></h2>
-		<p class="prose">Each package is a directory with its own <code>package.json</code>, tests and docs. The root is not a Pi package. Two of them are copies of junie-pi's packages, changed here.</p>
+		<p class="prose">Each package is a directory with its own <code>package.json</code>, tests and docs. The root is not a Pi package. Two packages are copies of junie-pi's packages; goal is a maintained copy of pi-codex-goal 0.7.8.</p>
 		<div class="table-wrap"><table>
 			<thead><tr><th>Package</th><th>Role</th><th>Loaded by</th></tr></thead>
 			<tbody>
@@ -226,6 +226,7 @@ svg .c-ide { fill: var(--ide); } svg .c-bridge { fill: var(--bridge); } svg .c-p
 				<tr><td><code>junie-cost</code></td><td>Junie's cost savings: tool-output limits and summaries, history thinning, task-journal compaction, Eco planner and router. Copy of junie-pi's, with per-session Eco routing and provider-neutral pairs.</td><td>Built into the bridge (<code>PI_AIR_JUNIE_COST=0</code> turns it off)</td></tr>
 				<tr><td><code>junie-config</code></td><td>Junie's configuration for Pi: settings from the environment, keys, model choice, custom profiles, step limit, project structure, request options, usage and cost maths, prompt usage log.</td><td>Built into the bridge; inert without Junie settings</td></tr>
 				<tr><td><code>jetbrains-ai</code></td><td>JetBrains AI provider: Junie's catalog through Ingrazzio, browser login or Junie API key. Copy of junie-pi's.</td><td>The bridge when <code>JUNIE_API_KEY</code> is set; terminal Pi via <code>pi install</code></td></tr>
+				<tr><td><code>goal</code> (pi-junie-goal)</td><td>Persistent native goals, objective-preserving <code>/goal edit</code> and observable session controls. Maintained MIT copy of pi-codex-goal 0.7.8; token budgets, not USD.</td><td>Interactive/headless Pi on Node 24+ via <code>pi -e ./packages/goal</code>; remove the original first and load once. AIR loading/mapping awaits the companion spec; not built into the bridge.</td></tr>
 				<tr><td><code>plugin-manager</code></td><td><code>/plugins</code>: switch installed Pi packages on and off from inside Pi.</td><td>Terminal Pi via <code>pi install</code></td></tr>
 				<tr><td><code>run-details</code></td><td><code>/run-details</code>: transient read-only process, installation, session and log-location viewer; shared UI-independent collector/formatter. No new logs or diagnostic state.</td><td>Interactive terminal Pi via <code>pi -e ./packages/run-details</code>. No headless output; AIR front end pending the dependent bridge spec.</td></tr>
 			</tbody>
@@ -344,8 +345,8 @@ svg .c-ide { fill: var(--ide); } svg .c-bridge { fill: var(--bridge); } svg .c-p
 
 	<section>
 		<h2>Testing</h2>
-		<p class="prose">All tests run offline: a fake LLM proxy speaks the vendor listings and Anthropic's streaming format (including a broken stream), a memory wire stands in for AIR, and fixtures extracted from real Junie ↔ AIR recordings are replayed against the bridge. Workspace verification: 247 tests passed, with one optional real-plugin bridge test skipped; all six packages type-check. Live checks happen by hand on each feature's supported surfaces. Run details needs fullscreen/regular Pi selection and copy checks, not AIR testing at this stage.</p>
-		<div class="chips"><span class="chip">bridge 155 (+1 skipped)</span><span class="chip">junie-config 23</span><span class="chip">junie-cost 4</span><span class="chip">plugin-manager 4</span><span class="chip">run-details 61</span><span class="chip">jetbrains-ai: type-check only</span><span class="chip">architecture boundaries (5, included in bridge)</span></div>
+		<p class="prose">All tests run offline: a fake LLM proxy speaks the vendor listings and Anthropic's streaming format (including a broken stream), a memory wire stands in for AIR, and fixtures extracted from real Junie ↔ AIR recordings are replayed against the bridge. Goal contracts load the actual copied extension with a fake Pi/context/provider/clock, including provider-input edits, lifecycle and guards; the upstream archive contains no tests. All seven packages type-check. On Node 24+ the goal runtime contracts must run; Node 22 reports explicit unsupported-runtime skips while package/bootstrap tests and non-goal tests still run. A real Node-22 workspace smoke, independent reviews and interactive/headless plain-Pi hand checks are separate gates, not claimed by unit tests. Run details needs fullscreen/regular Pi selection and copy checks, not AIR testing at this stage; Goal AIR checks wait for the companion.</p>
+		<div class="chips"><span class="chip">bridge 155 (+1 skipped)</span><span class="chip">junie-config 23</span><span class="chip">junie-cost 4</span><span class="chip">plugin-manager 4</span><span class="chip">run-details 61</span><span class="chip">goal: runtime/control + package guards</span><span class="chip">jetbrains-ai: type-check only</span><span class="chip">architecture boundaries (5, included in bridge)</span></div>
 	</section>
 
 	<section>

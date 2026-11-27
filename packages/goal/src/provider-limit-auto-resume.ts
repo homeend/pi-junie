@@ -2,6 +2,9 @@ import { CONTINUATION_RETRY_MS, PROVIDER_LIMIT_AUTO_RESUME_MS } from "./runtime-
 
 interface ProviderLimitAutoResumeDeps {
   onTimer: (goalId: string) => boolean;
+  onChange?: () => void;
+  onSettled?: () => void;
+  onError: (error: unknown) => void;
 }
 
 interface ProviderLimitAutoResumeScheduler {
@@ -19,7 +22,9 @@ export function createProviderLimitAutoResumeScheduler(
 
   const clear = (): void => {
     generation += 1;
+    const changed = scheduledGoalId !== null;
     scheduledGoalId = null;
+    if (changed) deps.onChange?.();
     if (timer) {
       clearTimeout(timer);
       timer = null;
@@ -28,21 +33,30 @@ export function createProviderLimitAutoResumeScheduler(
 
   const scheduleTimer = (goalId: string, delayMs: number): void => {
     const timerGeneration = generation;
-    scheduledGoalId = goalId;
+    if (scheduledGoalId !== goalId) {
+      scheduledGoalId = goalId;
+      deps.onChange?.();
+    }
     timer = setTimeout(() => {
-      timer = null;
-      if (timerGeneration !== generation || scheduledGoalId !== goalId) {
-        return;
-      }
-      if (!deps.onTimer(goalId)) {
-        if (timerGeneration === generation && scheduledGoalId === goalId) {
-          scheduleTimer(goalId, CONTINUATION_RETRY_MS);
+      try {
+        timer = null;
+        if (timerGeneration !== generation || scheduledGoalId !== goalId) {
+          return;
         }
-        return;
-      }
-      if (timerGeneration === generation && scheduledGoalId === goalId) {
-        scheduledGoalId = null;
-      }
+        if (!deps.onTimer(goalId)) {
+          if (timerGeneration === generation && scheduledGoalId === goalId) {
+            scheduleTimer(goalId, CONTINUATION_RETRY_MS);
+          }
+          return;
+        }
+        if (timerGeneration === generation && scheduledGoalId === goalId) {
+          scheduledGoalId = null;
+          deps.onChange?.();
+        }
+      } catch (error) {
+        clear();
+        deps.onError(error);
+      } finally { deps.onSettled?.(); }
     }, delayMs);
     timer.unref();
   };

@@ -111,6 +111,7 @@ class InputContextEventHandlers {
     content: Extract<MessageEndEvent["message"], { role: "custom" }>["content"],
     original: string,
     goalId: string,
+    fullObjective: boolean,
   ): { content: typeof content; objectiveRefresh: boolean } {
     // Replace only our own prompt, preserving captions, images and native normalization notes.
     let index: number;
@@ -119,7 +120,7 @@ class InputContextEventHandlers {
     } else {
       index = content.findIndex((part) => part.type === "text" && part.text.includes(original));
     }
-    const fullPrompt = index < 0 ? null : this.deps.continuation.fullPromptForDelivery(goalId);
+    const fullPrompt = index < 0 ? null : this.deps.continuation.fullPromptForDelivery(goalId, fullObjective);
     if (fullPrompt === null) {
       return { content, objectiveRefresh: false };
     }
@@ -165,10 +166,9 @@ class InputContextEventHandlers {
     if (details.kind === "command_resume") {
       this.deps.resetErrorRecovery();
     }
-    const { content, objectiveRefresh } =
-      details.kind === "continuation"
-        ? this.refreshContinuationContent(message.content, original, details.goalId)
-        : { content: message.content, objectiveRefresh: false };
+    const { content, objectiveRefresh } = this.refreshContinuationContent(
+      message.content, original, details.goalId, details.kind !== "continuation",
+    );
     return {
       message: {
         ...message,

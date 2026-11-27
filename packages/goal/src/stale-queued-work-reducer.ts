@@ -302,6 +302,9 @@ function reduceObservingTurnState(
       return transition({ ...draft, hasRunnableWork: true }, emptyPlan());
     case "staleWorkStarted":
       draft.staleGoalIds.add(event.goalId);
+      // A finalized owned delivery can be revoked before its first provider call.
+      // No running turn is revoked; keep the native terminal-cleanup obligations.
+      if (event.revokeRunnableWork) draft.hasRunnableWork = false;
       return transition(draft, emptyPlan());
     case "contextAbort":
       return reduceObservingContextAbort(draft, event.currentTurnIndex);

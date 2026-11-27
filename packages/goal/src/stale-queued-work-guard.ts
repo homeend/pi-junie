@@ -20,7 +20,7 @@ export interface StaleQueuedWorkGuard {
   lifecycleKind: () => StaleQueuedWorkLifecycleKind;
   isBlockingContinuation: () => boolean;
   noteRunnableWorkStarted: () => void;
-  noteStaleWorkStarted: (goalId: string) => void;
+  noteStaleWorkStarted: (goalId: string, revokeRunnableWork?: boolean) => void;
   planContextAbort: (currentTurnIndex: number | null) => StaleQueuedWorkPlan | null;
   planUserInputClearAbort: () => StaleQueuedWorkPlan;
   planExtensionContinuationClearAbort: () => StaleQueuedWorkPlan;
@@ -62,8 +62,8 @@ export function createStaleQueuedWorkGuard(): StaleQueuedWorkGuard {
       dispatch({ type: "runnableWorkStarted" });
     },
 
-    noteStaleWorkStarted(goalId: string): void {
-      dispatch({ type: "staleWorkStarted", goalId });
+    noteStaleWorkStarted(goalId: string, revokeRunnableWork = false): void {
+      dispatch({ type: "staleWorkStarted", goalId, revokeRunnableWork });
     },
 
     planContextAbort(currentTurnIndex: number | null): StaleQueuedWorkPlan | null {
