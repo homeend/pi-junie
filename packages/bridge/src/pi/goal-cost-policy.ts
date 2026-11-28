@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { lazyStream, type Api, type Model, type AssistantMessageEventStream } from "@earendil-works/pi-ai";
 import type { AgentSession, ModelRuntime } from "@earendil-works/pi-coding-agent";
-import { GOAL_POLICY_ENTRY, GoalCostLedger, goalModelPriced, type GoalPolicyRecord } from "./goal-cost.ts";
+import { GOAL_POLICY_ENTRY, GoalCostLedger, goalModelPriced } from "./goal-cost.ts";
 import { isProviderUsageLimit } from "./failures.ts";
 
 type Scope = { policy: GoalCostPolicy; source: AgentSession; ledger?: GoalCostLedger };
@@ -74,8 +74,6 @@ export class GoalCostPolicy {
 	private readonly sources = new Map<string, { session: AgentSession; unsubscribe: () => void }>();
 	private readonly wrapped = new WeakSet<AgentSession>();
 	private readonly requests = new Map<AbortController, { done: Promise<void>; resolve: () => void }>();
-	private lastSaved = "";
-	private savedRecord?: GoalPolicyRecord;
 	private closed = false;
 	private latched = false;
 	private storageFailed = false;
@@ -132,7 +130,7 @@ export class GoalCostPolicy {
 	}
 	start(goalId: string, generation: number, cap?: number): void {
 		if (!this.root) throw new Error("Goal accounting is not ready");
-		this.savedRecord = undefined; this.lastSaved = ""; this.latched = false; this.storageFailed = false;
+		this.latched = false; this.storageFailed = false;
 		this.ledger = new GoalCostLedger(goalId, generation, cap, this.root.sessionId, this.root.sessionManager.getBranch());
 		for (const { session } of this.sources.values()) this.ledger.register(session.sessionId, session.sessionManager.getBranch());
 		this.save();
@@ -144,7 +142,6 @@ export class GoalCostPolicy {
 			const ledger = GoalCostLedger.restoreHistory(saved);
 			if (ledger.goalId !== goalId) throw new Error("Goal/policy identity mismatch");
 			this.ledger = ledger;
-			this.savedRecord = ledger.serialize(); this.lastSaved = JSON.stringify(this.savedRecord);
 			// Forks use a new Pi session identity; historical charges come from the selected policy checkpoint.
 			ledger.register(this.root!.sessionId, entries);
 			// Terminal/paused generations already drained their owned responses live. Later entries may
@@ -152,7 +149,6 @@ export class GoalCostPolicy {
 			if (ledger.state === "running") this.refresh(true);
 			else this.save();
 		} catch {
-			this.savedRecord = undefined; this.lastSaved = "";
 			this.ledger = new GoalCostLedger(goalId, 1, undefined, this.root!.sessionId, entries);
 			this.ledger.disable("Saved goal USD policy is missing, malformed or unsupported. Execution is disabled. Run /goal clear, then /goal <objective>.");
 			this.save();
@@ -163,7 +159,7 @@ export class GoalCostPolicy {
 		else if (["paused", "blocked", "waiting", "budgetLimited"].includes(status)) this.ledger?.setState("paused");
 		this.save();
 	}
-	clear(): void { this.ledger = undefined; this.savedRecord = undefined; this.latched = false; this.storageFailed = false; this.lastSaved = ""; }
+	clear(): void { this.ledger = undefined; this.latched = false; this.storageFailed = false; }
 	refresh(force = false): void {
 		if (!this.ledger || this.closed || (!force && this.ledger.state !== "running" && !this.currentLedger)) return;
 		for (const [id, { session }] of this.sources) {
@@ -206,18 +202,16 @@ export class GoalCostPolicy {
 	}
 	private save(): void {
 		if (!this.ledger || !this.root || this.closed) return;
-		const data = this.ledger.serialize();
-		const encoded = JSON.stringify(data);
-		if (encoded !== this.lastSaved && !this.storageFailed) {
-			// Persist before publication/abort. If storage fails, deny all further execution in memory too.
+		if (!this.storageFailed) {
+			// Persist dirty deltas before publication/abort; unchanged boundary notifications do no work.
+			let changed: boolean;
 			try {
-				this.root.sessionManager.appendCustomEntry(GOAL_POLICY_ENTRY, this.ledger.serializeUpdate(this.savedRecord));
-				this.lastSaved = encoded; this.savedRecord = data;
+				changed = this.ledger.persist(update => { this.root!.sessionManager.appendCustomEntry(GOAL_POLICY_ENTRY, update); });
 			} catch {
-				this.storageFailed = true;
+				this.storageFailed = true; changed = true;
 				this.ledger.disable("Goal accounting policy could not be saved; execution is disabled. Reload the session, then run /goal clear before retrying.");
 			}
-			try { this.onChange(); } catch { /* observers cannot disable policy enforcement */ }
+			if (changed) try { this.onChange(); } catch { /* observers cannot disable policy enforcement */ }
 		}
 		if (["limited", "disabled"].includes(this.ledger.state) && !this.latched) {
 			this.latched = true;

@@ -23,6 +23,8 @@ export interface GoalPolicyRecord {
 interface GoalPolicyDelta extends GoalPolicyRecord {
 	delta: true;
 	previous: string;
+	/** Absent only in legacy deltas, whose links hashed cumulative state rather than the previous entry. */
+	chain?: "entry";
 }
 const money = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0;
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value) ?? "undefined").digest("hex");
@@ -38,9 +40,31 @@ export function goalModelPriced(model: unknown): boolean {
 	return !!cost && ["input", "output", "cacheRead", "cacheWrite"].every(k => money(cost[k]));
 }
 
+const safeId = (s: unknown) => typeof s === "string" && /^[a-zA-Z0-9._:-]{1,256}$/.test(s);
+function validateHeader(d: GoalPolicyRecord): void {
+	if (!d || d.version !== 1 || d.runtimeApiVersion !== 1 || !safeId(d.goalId) || !Number.isSafeInteger(d.generation) || d.generation < 1 || !money(d.accruedUsd) || !money(d.updatedAtMs)
+		|| (d.costLimitUsd !== undefined && (!money(d.costLimitUsd) || d.costLimitUsd <= 0)) || !["running", "paused", "limited", "complete", "disabled"].includes(d.state)
+		|| (d.limitKind !== undefined && !["usd", "provider"].includes(d.limitKind)) || (d.cause !== undefined && typeof d.cause !== "string") || !Array.isArray(d.sources)) throw new Error("Invalid or unsupported saved goal USD policy");
+	if (d.costLimitUsd !== undefined && d.accruedUsd >= d.costLimitUsd && d.state !== "limited") throw new Error("Missing saved goal cap latch");
+}
+function validateSource(source: Source): void {
+	if (!source || !safeId(source.id) || (source.checkpoint !== undefined && !/^[a-f0-9]{64}$/.test(source.checkpoint)) || !Array.isArray(source.seen) || !source.seen.every(s => typeof s === "string" && /^[a-f0-9]{64}$/.test(s)) || !Array.isArray(source.observations)) throw new Error("Invalid saved goal cost source");
+	const ids = new Set<string>();
+	for (const o of source.observations) {
+		if (!o || typeof o.id !== "string" || ids.has(o.id) || typeof o.signature !== "string" || !money(o.usd) || typeof o.linked !== "boolean" || !Array.isArray(o.channels) || o.channels.length !== 9 || !o.channels.every(money) || !near(o.channels[8], o.usd) || (o.response !== undefined && typeof o.response !== "string")) throw new Error("Invalid saved goal observation");
+		ids.add(o.id);
+	}
+}
+function validateTotal(sum: number, accrued: number): void {
+	if (!Number.isFinite(sum) || Math.abs(sum - accrued) > 1e-8 * Math.max(1, sum)) throw new Error("Inconsistent saved goal spending");
+}
+
 /** Selected-branch checkpoints, one-to-one response/entry aliases and a monotonic safety latch. */
 export class GoalCostLedger {
 	private data: GoalPolicyRecord;
+	private previousEntryHash?: string;
+	private dirty = true;
+	private readonly changes = new Map<Source, { isNew: boolean; seenFrom: number; observations: Set<Observation> }>();
 	constructor(goalId: string, generation: number, cap: number | undefined, sourceId: string, baseline: readonly unknown[]) {
 		if (cap !== undefined && (!money(cap) || cap <= 0)) throw new Error("Invalid goal USD soft cap");
 		this.data = { version: 1, runtimeApiVersion: 1, goalId, generation, ...(cap === undefined ? {} : { costLimitUsd: cap }), accruedUsd: 0, sources: [], state: "running", updatedAtMs: Date.now() };
@@ -55,75 +79,98 @@ export class GoalCostLedger {
 	get generation() { return this.data.generation; }
 	get goalId() { return this.data.goalId; }
 	serialize(): GoalPolicyRecord { return structuredClone(this.data); }
-	serializeUpdate(previous?: GoalPolicyRecord): GoalPolicyRecord | GoalPolicyDelta {
-		const current = this.serialize();
-		if (!previous) return current;
-		const sources = current.sources.flatMap(source => {
-			const before = previous.sources.find(s => s.id === source.id);
-			if (!before) return [source];
-			const observations = source.observations.filter(o => {
-				const old = before.observations.find(b => b.id === o.id);
-				return !old || JSON.stringify(old) !== JSON.stringify(o);
-			});
-			const seen = source.seen.slice(before.seen.length);
-			return observations.length || seen.length ? [{ ...source, seen, observations }] : [];
-		});
-		return { ...current, sources, delta: true, previous: hash(previous) };
+	/** Serialize only dirty cursors/observations; acknowledge them only after a synchronous append succeeds. */
+	persist(append: (update: GoalPolicyRecord | GoalPolicyDelta) => void): boolean {
+		if (!this.dirty) return false;
+		let update: GoalPolicyRecord | GoalPolicyDelta;
+		if (!this.previousEntryHash) update = this.serialize();
+		else {
+			const sources = [...this.changes].map(([source, change]) => change.isNew ? source : { ...source, seen: source.seen.slice(change.seenFrom), observations: [...change.observations] });
+			update = structuredClone({ ...this.data, sources, delta: true, chain: "entry", previous: this.previousEntryHash });
+		}
+		const nextHash = hash(update); // Hash the entry, never the cumulative reconstructed state.
+		append(update);
+		this.previousEntryHash = nextHash; this.dirty = false; this.changes.clear();
+		return true;
 	}
-	/** Reconstruct only the last generation's chain on the selected branch; broken links fail closed. */
+	/** Reconstruct the selected chain with per-source observation indexes, not a full restore per delta. */
 	static restoreHistory(values: readonly unknown[]): GoalCostLedger {
 		let first = values.length - 1;
 		while (first > 0 && (values[first] as GoalPolicyDelta)?.delta === true) first--;
-		let data = GoalCostLedger.restore(values[first]).serialize();
-		for (const value of values.slice(first + 1)) {
-			const delta = value as GoalPolicyDelta;
-			if (!delta || delta.delta !== true || delta.previous !== hash(data) || delta.goalId !== data.goalId || delta.generation !== data.generation || !Array.isArray(delta.sources)) throw new Error("Broken saved goal policy chain");
-			const sources = structuredClone(data.sources);
+		let data = GoalCostLedger.restore(values[first]).data;
+		const sources = data.sources;
+		const indexed = new Map(sources.map(source => [source.id, { source, observations: new Map(source.observations.map((o, i) => [o.id, i])) }]));
+		let sum = data.accruedUsd;
+		let previous = hash(values[first]);
+		for (let i = first + 1; i < values.length; i++) {
+			const delta = values[i] as GoalPolicyDelta;
+			if (!delta || delta.delta !== true || (delta.chain !== undefined && delta.chain !== "entry")
+				|| delta.previous !== (delta.chain === "entry" ? previous : hash(data)) || delta.goalId !== data.goalId || delta.generation !== data.generation) throw new Error("Broken saved goal policy chain");
+			validateHeader(delta);
+			if (delta.costLimitUsd !== data.costLimitUsd) throw new Error("Goal cap cannot change");
 			const changed = new Set<string>();
 			for (const update of delta.sources) {
-				if (!update || changed.has(update.id) || !Array.isArray(update.seen) || !Array.isArray(update.observations)) throw new Error("Invalid saved goal source update");
+				validateSource(update);
+				if (changed.has(update.id)) throw new Error("Invalid saved goal source update");
 				changed.add(update.id);
-				const source = sources.find(s => s.id === update.id);
-				if (!source) { sources.push(structuredClone(update)); continue; }
+				let item = indexed.get(update.id);
+				if (!item) {
+					const source: Source = { id: update.id, ...(update.checkpoint ? { checkpoint: update.checkpoint } : {}), seen: [], observations: [] };
+					item = { source, observations: new Map() }; indexed.set(source.id, item); sources.push(source);
+				}
+				const { source, observations } = item;
 				if (update.checkpoint !== source.checkpoint) throw new Error("Goal baseline cannot change");
-				source.seen.push(...update.seen);
-				for (const o of update.observations) {
-					const index = source.observations.findIndex(old => old.id === o.id);
-					if (index < 0) source.observations.push(structuredClone(o));
-					else source.observations[index] = structuredClone(o);
+				for (const seen of update.seen) source.seen.push(seen);
+				for (const observation of update.observations) {
+					const index = observations.get(observation.id);
+					const copy = structuredClone(observation);
+					if (index === undefined) { observations.set(copy.id, source.observations.length); source.observations.push(copy); sum += copy.usd; }
+					else { sum += copy.usd - source.observations[index].usd; source.observations[index] = copy; }
 				}
 			}
-			const { delta: _delta, previous: _previous, ...record } = delta;
-			data = GoalCostLedger.restore({ ...record, sources }).serialize();
+			validateTotal(sum, delta.accruedUsd);
+			const { delta: _delta, previous: _previous, chain: _chain, ...record } = delta;
+			data = { ...record, sources };
+			previous = hash(delta);
 		}
-		return GoalCostLedger.restore(data);
+		const ledger = GoalCostLedger.restore(data); // Validate and clone the final record once.
+		ledger.previousEntryHash = previous;
+		// Legacy links require cumulative hashes to verify. Keep reading them, but retire that chain
+		// with one full checkpoint on its next save so subsequent reopens use only linear entry links.
+		if ((values.at(-1) as GoalPolicyDelta)?.delta && (values.at(-1) as GoalPolicyDelta).chain !== "entry") {
+			ledger.previousEntryHash = undefined; ledger.dirty = true;
+		}
+		return ledger;
 	}
 	static restore(value: unknown): GoalCostLedger {
 		const d = value as GoalPolicyRecord;
-		const safeId = (s: unknown) => typeof s === "string" && /^[a-zA-Z0-9._:-]{1,256}$/.test(s);
-		if (!d || (d as GoalPolicyDelta).delta !== undefined || d.version !== 1 || d.runtimeApiVersion !== 1 || !safeId(d.goalId) || !Number.isSafeInteger(d.generation) || d.generation < 1 || !money(d.accruedUsd) || !money(d.updatedAtMs)
-			|| (d.costLimitUsd !== undefined && (!money(d.costLimitUsd) || d.costLimitUsd <= 0)) || !["running", "paused", "limited", "complete", "disabled"].includes(d.state)
-			|| (d.limitKind !== undefined && !["usd", "provider"].includes(d.limitKind)) || (d.cause !== undefined && typeof d.cause !== "string") || !Array.isArray(d.sources) || !d.sources.length) throw new Error("Invalid or unsupported saved goal USD policy");
+		validateHeader(d);
+		if ((d as GoalPolicyDelta).delta !== undefined || !d.sources.length) throw new Error("Invalid or unsupported saved goal USD policy");
 		const ids = new Set<string>(); let sum = 0;
 		for (const source of d.sources) {
-			if (!safeId(source.id) || (source.checkpoint !== undefined && !/^[a-f0-9]{64}$/.test(source.checkpoint)) || ids.has(source.id) || !Array.isArray(source.seen) || !source.seen.every(s => typeof s === "string" && /^[a-f0-9]{64}$/.test(s)) || !Array.isArray(source.observations)) throw new Error("Invalid saved goal cost source");
+			validateSource(source);
+			if (ids.has(source.id)) throw new Error("Invalid saved goal cost source");
 			ids.add(source.id);
-			for (const o of source.observations) {
-				if (typeof o.id !== "string" || typeof o.signature !== "string" || !money(o.usd) || typeof o.linked !== "boolean" || !Array.isArray(o.channels) || o.channels.length !== 9 || !o.channels.every(money) || !near(o.channels[8], o.usd) || (o.response !== undefined && typeof o.response !== "string")) throw new Error("Invalid saved goal observation");
-				sum += o.usd;
-			}
+			for (const o of source.observations) sum += o.usd;
 		}
-		if (Math.abs(sum - d.accruedUsd) > 1e-8 * Math.max(1, sum)) throw new Error("Inconsistent saved goal spending");
-		if (d.costLimitUsd !== undefined && d.accruedUsd >= d.costLimitUsd && d.state !== "limited") throw new Error("Missing saved goal cap latch");
+		validateTotal(sum, d.accruedUsd);
 		const ledger = new GoalCostLedger(d.goalId, d.generation, d.costLimitUsd, d.sources[0].id, []);
 		ledger.data = structuredClone(d);
+		ledger.previousEntryHash = hash(d); ledger.dirty = false; ledger.changes.clear();
 		return ledger;
+	}
+	private changeSource(source: Source, isNew = false) {
+		this.dirty = true;
+		let change = this.changes.get(source);
+		if (!change) { change = { isNew, seenFrom: source.seen.length, observations: new Set<Observation>() }; this.changes.set(source, change); }
+		return change;
 	}
 	register(id: string, baseline: readonly unknown[]): void {
 		const identity = hash(id); // Stable Pi session identity, never a path or AIR's ephemeral child id.
 		if (this.data.sources.some(s => s.id === identity)) return;
 		const entries = baseline as readonly Row[];
-		this.data.sources.push({ id: identity, ...(entries.length ? { checkpoint: entryKey(entries.at(-1)!) } : {}), seen: [], observations: [] });
+		const source: Source = { id: identity, ...(entries.length ? { checkpoint: entryKey(entries.at(-1)!) } : {}), seen: [], observations: [] };
+		this.data.sources.push(source); this.changeSource(source, true);
 	}
 	hasSource(id: string): boolean { return this.data.sources.some(s => s.id === hash(id)); }
 	private source(id: string): Source {
@@ -148,6 +195,7 @@ export class GoalCostLedger {
 			if (!assistant && e.type !== "usage" && !(["compaction", "branch_summary"].includes(e.type) && e.usage)) continue;
 			const key = entryKey(e);
 			if (seen.has(key)) continue;
+			this.changeSource(source);
 			seen.add(key); source.seen.push(key);
 			const u = assistant ? e.message.usage : e.usage;
 			const response = assistant ? responseKey(e.message) : undefined;
@@ -155,7 +203,10 @@ export class GoalCostLedger {
 			// Stored assistants have stable provider response identity. Helper/summary usage lacks that field;
 			// consume exactly one unlinked live observation, never collapse two equally priced requests.
 			const known = response ? source.observations.find(o => o.response === response) : source.observations.find(o => !o.linked && o.signature === sig);
-			if (known) { known.linked = true; continue; }
+			if (known) {
+				if (!known.linked) { known.linked = true; this.changeSource(source).observations.add(known); }
+				continue;
+			}
 			// Native summaries may aggregate several sequential provider responses into one usage entry.
 			// Match every billing channel, not just USD, and consume each pending response only once.
 			if (!assistant && ["compaction", "branch_summary"].includes(e.type) && u) {
@@ -163,7 +214,10 @@ export class GoalCostLedger {
 				const wanted = channels(u); const sum = Array<number>(9).fill(0); const matched: Observation[] = [];
 				for (const o of pending) {
 					matched.push(o); o.channels.forEach((v, i) => { sum[i] += v; });
-					if (sum.every((v, i) => near(v, wanted[i]))) { for (const item of matched) item.linked = true; break; }
+					if (sum.every((v, i) => near(v, wanted[i]))) {
+						for (const item of matched) { item.linked = true; this.changeSource(source).observations.add(item); }
+						break;
+					}
 				}
 				if (matched.length && matched.every(o => o.linked)) continue;
 			}
@@ -181,7 +235,8 @@ export class GoalCostLedger {
 		}
 		const amount = u.cost.total;
 		if (!Number.isFinite(this.data.accruedUsd + amount)) { this.disable("Goal USD accounting overflow; execution disabled."); return; }
-		source.observations.push({ id, response, signature: signature(u), channels: channels(u), usd: amount, linked });
+		const observation = { id, response, signature: signature(u), channels: channels(u), usd: amount, linked };
+		source.observations.push(observation); this.changeSource(source).observations.add(observation);
 		this.data.accruedUsd += amount;
 		this.touch();
 		if (this.cap !== undefined && this.costUsd >= this.cap) {
@@ -204,5 +259,5 @@ export class GoalCostLedger {
 		if (this.state === "limited") return;
 		this.data.state = "disabled"; this.data.cause = cause; this.touch();
 	}
-	private touch() { this.data.updatedAtMs = Math.max(this.data.updatedAtMs, Date.now()); }
+	private touch() { this.dirty = true; this.data.updatedAtMs = Math.max(this.data.updatedAtMs, Date.now()); }
 }

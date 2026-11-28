@@ -18,8 +18,16 @@ describe("classifyFailure", () => {
 	});
 
 	it("distinguishes provider usage/billing exhaustion from transient rate limits and failures", () => {
-		for (const message of ["402 Payment Required", '{"error":{"type":"billing_error","message":"Monthly usage limit reached"}}', "429 insufficient_quota", "Quota exceeded", "Credit balance exhausted"]) expect(isProviderUsageLimit(message)).toBe(true);
-		for (const message of ["429 Too Many Requests", "Rate limit reached", "529 Overloaded", "400 Invalid parameter", "fetch failed", "The context window is full"]) expect(isProviderUsageLimit(message)).toBe(false);
+		for (const message of [
+			"402 Payment Required", '{"error":{"type":"billing_error","message":"Monthly usage limit reached"}}', "429 insufficient_quota", "Credit balance exhausted",
+			'400 {"error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}}',
+			"Insufficient credits", "Monthly usage quota exceeded", "Daily spending limit reached",
+		]) expect(isProviderUsageLimit(message), message).toBe(true);
+		for (const message of [
+			"429 Too Many Requests", "Rate limit reached", "529 Overloaded", "400 Invalid parameter", "fetch failed", "The context window is full", "Quota exceeded",
+			'429 {"error":{"type":"rate_limit_error","message":"Quota exceeded for metric \'Generate Content requests per minute\' and limit \'GenerateRequestsPerMinutePerProjectPerModel\'. Please retry in 20 seconds."}}',
+			"RESOURCE_EXHAUSTED: quota exceeded for tokens per minute", "Usage quota exceeded; retry after 10 seconds", "Quota exceeded for GenerateRequestsPerMinutePerProjectPerModel",
+		]) expect(isProviderUsageLimit(message), message).toBe(false);
 	});
 
 	it("keeps the provider's own words as details, not raw JSON", () => {

@@ -79,7 +79,8 @@ for now. `PI_AIR_JUNIE_COST=0` leaves it out.
   goal has no panel; clear stops future goal continuation, **not** already-running work. Stop/Cancel is separate.
   Reopened/forked unfinished goals do not resume paid work or Brave; run `/goal clear`, then `/goal <objective>`
   to start goal work again. Ordinary chat and its tools remain usable with retained paused/limited goals, outside
-  their cost ledger. Provider billing/quota exhaustion keeps a limited panel; transient failures and Cancel do not.
+  their cost ledger. Provider billing/usage exhaustion (including depleted credits) keeps a limited panel;
+  temporary request/token-rate quotas, other transient failures and Cancel do not.
   The cap counts unrounded post-planning parent/managed-child/helper USD, not native LLM tokens. AIR's legacy
   `tokensUsed`/`tokenBudget` goal fields display rounded credits (1 credit = 1 USD). It is a **soft cap**:
   in-flight billing may overshoot; shell/MCP external charges are excluded. Finite caps require known pricing

@@ -524,10 +524,14 @@ state, not another descriptor or a new capability string. ACP v2 goals are not o
 Version-1 `pi-junie-goal-policy` custom entries live only in the isolated bridge transcript:
 public runtime API version, goal/generation, approved cap, accrued USD, hashed Pi source identities/checkpoints,
 entry cursors and one-to-one response/entry aliases, policy state/cause and update time. The baseline uses one
-checkpoint per source, not a hash per historical entry. After the initial record, hash-linked version-1 deltas
-append only changed sources/cursors/aliases; restoring a missing or corrupt link fails closed. Transcript policy
-bytes grow with new billing observations, not the cumulative ledger multiplied by every save. Reopening/forking
-restores only the selected branch's chain, retains final child charges and never starts paid work or restores Brave.
+checkpoint per source, not a hash per historical entry. After the initial record, version-1 deltas with
+`chain: "entry"` hash the previous stored entry and append only dirty sources/cursors/aliases. Unchanged boundary
+notifications do not serialize the ledger. Replay validates each delta into indexed source/observation maps,
+then validates/clones final state once; hashing, cloning and persisted bytes grow with the entries, not cumulative
+state multiplied by every save. Missing/corrupt links fail closed. Legacy state-hash deltas remain readable (their
+old cumulative links still require validation), then one full checkpoint retires that chain at the next save.
+Reopening/forking restores only the selected branch's chain, retains final child charges and never starts paid
+work or restores Brave.
 Missing, malformed or unknown policy disables execution with `/goal clear` recovery, not an assumed fresh budget.
 Objective edits preserve the ledger; clear retires it; a new explicit goal checkpoints all prior planning/usage.
 
@@ -543,8 +547,10 @@ Final in-flight charges may overshoot and increase the limited panel; edit/model
 Clear remains separate and does not abort current requests/tools. Paused, limited, disabled and completed
 generations leave ordinary chat/tools usable outside the goal policy; their spend does not change retained goal
 accounting. Goal-owned in-flight work keeps its original policy/latch and final drain. Reopening terminal/paused
-state does not scan later ordinary-chat entries into that generation. Provider billing/quota exhaustion persists
-a distinct provider-limited cause and panel (not a USD-cap claim); transient errors/cancellation remain hidden.
+state does not scan later ordinary-chat entries into that generation. Provider billing/usage exhaustion, including
+depleted credit balances, persists a distinct provider-limited cause and panel (not a USD-cap claim). Explicit
+request/token-rate quotas and retry-shortly throttles do not latch that state; ambiguous bare quota errors remain
+ordinary failures. Transient errors/cancellation remain hidden.
 Every awaited setup/plan handoff rechecks generation, cancellation, session identity/readiness and closure before
 activation or returning to setup, so acknowledged clear cannot be undone by a late plan exit.
 Close invalidates publication first, aborts/awaits managed work, then drains accounting before disposal.

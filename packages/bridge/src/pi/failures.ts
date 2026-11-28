@@ -24,9 +24,15 @@ export function classifyFailure(message: string, options: { overflow?: boolean }
 	return { category: "unknown", title: "The run stopped", details, actions: ["retry"] };
 }
 
-/** Billing/quota exhaustion is a goal limit, unlike transient rate limiting or generic failures. */
+/** Depleted provider allowance is a goal limit; a request/token-rate quota must not latch it. */
 export function isProviderUsageLimit(message: string): boolean {
-	return httpStatus(message) === 402 || /insufficient[_ ]quota|billing[_ ]error|(?:usage|spending|monthly|daily|credit|billing)[_ -]*(?:limit|quota|balance).{0,80}(?:reach|exceed|exhaust|insufficient)|(?:quota|credits?)[_ -]*(?:exceeded|exhausted)|resource_exhausted.*(?:quota|billing)/i.test(message);
+	// Pi exposes the provider status/type/body together as errorMessage, not a structured error.
+	if (httpStatus(message) === 402 || /insufficient[_ -]quota|billing[_ -]error/i.test(message)) return true;
+	if (/(?:credit|prepaid|account)[_ -]*balance.{0,80}(?:too[_ -]low|insufficient|exhaust|deplet)|(?:insufficient|exhausted|depleted|not enough)[_ -]*credits?|credits?[_ -]*(?:exhausted|depleted)/i.test(message)) return true;
+	// RESOURCE_EXHAUSTED / "quota exceeded" alone can describe rate throttling. Explicit
+	// temporary evidence wins over generic usage-limit wording; ambiguous quotas stay failures.
+	if (/rate[_ -]*limit|too many requests|per[_ -]*(?:second|minute|hour)|retry[_ -]*(?:in|after)\s+\d+(?:\.\d+)?\s*(?:ms|milliseconds?|seconds?|minutes?|hours?)/i.test(message)) return false;
+	return /(?:usage|spending|monthly|daily|credit|billing)[_ -]*(?:limit|quota|balance).{0,80}(?:reach|exceed|exhaust|insufficient)|(?:monthly|daily).{0,40}(?:usage|spending).{0,40}(?:reach|exceed|exhaust)/i.test(message);
 }
 
 /** HTTP status in Pi/SDK error texts: `404 Not Found`, `"code":404`, `status code 429`, ... */

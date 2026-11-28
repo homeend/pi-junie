@@ -25,7 +25,7 @@ AIR.
 | Session archive / rename / delete | Bridge (file level); Pi core has names | Not yet; archive has no Pi equivalent |
 | Session fork | Pi core (`forkFrom`, branching) | Partly (whole conversation, into the project or an AIR worktree); fork point not yet |
 | Steering | Pi core (`steer`) | Done (AIR does not send it yet) |
-| Goal mode | **Copied Pi plugin**: `pi-junie-goal` (from `pi-codex-goal@0.7.8`) + bridge adapter | Node 24+ native Pi runtime/control API available; AIR v1 setup/state/control, scoped permissions, post-planning parent/child USD soft caps and conditional live/history presentation have offline coverage. AIR panel counters are rounded USD credits, not LLM tokens. Editing displayed limited state is an intentional Junie-parity divergence and never resumes it. Not yet Done: independent reviews, implemented AIR clear wire evidence and separate native interactive/headless hand checks remain gates (`.ai/specs/2026-11-26-goal-setup-state-and-control.md`). |
+| Goal mode | **Copied Pi plugin**: `pi-junie-goal` (from `pi-codex-goal@0.7.8`) + bridge adapter | Node 24+ native Pi runtime/control API available; AIR v1 setup/state/control, scoped permissions, post-planning parent/child USD soft caps and conditional live/history presentation have offline coverage. AIR panel counters are rounded USD credits, not LLM tokens. Provider depletion is limited; explicit temporary rate quotas are not. Entry-linked policy replay has a 2,500-request linear-work regression. Editing displayed limited state is an intentional Junie-parity divergence and never resumes it. Not yet Done: independent reviews, implemented AIR clear wire evidence and separate native interactive/headless hand checks remain gates (`.ai/specs/2026-11-26-goal-setup-state-and-control.md`). |
 | Plans / plan review / plan files | **Plugin**: todo list `@juicesharp/rpiv-todo`; plan mode `@narumitw/pi-plan-mode` | Todo list and plan mode + review done; plan files not yet |
 | Permission requests | Bridge (Pi has no permissions) | Done |
 | Brave mode (Safe / Auto / Brave) | Bridge (our gate); optional rules plugin `@gotgenes/pi-permission-system` | Done (Auto = rule-based read-only commands) |
@@ -81,10 +81,13 @@ adapter outside that original count; it is not labelled Done until its AIR hand 
     child/grandchild/helper usage. The soft cap uses unrounded USD; AIR's legacy `tokensUsed`/`tokenBudget`
     display rounded USD credits (1 credit = 1 USD), not native input/output tokens. Native AIR-created token
     budgets remain unlimited. In-flight billing may overshoot; shell/MCP external charges are excluded. Unknown
-    prices/usage and unsupported external children fail closed. Compact hash-linked policy deltas preserve
-    checkpoints without repeatedly saving cumulative history. Paused/limited/completed generations exclude later
-    ordinary-chat spend, including after reload; retaining a goal does not lock ordinary chat or its tools.
-    Provider billing/quota exhaustion projects limited separately from USD caps and transient errors.
+    prices/usage and unsupported external children fail closed. Dirty-only, previous-entry-hashed policy deltas
+    preserve checkpoints without cumulative-state serialization; indexed replay has linear hashing/cloning work
+    (2,500-request regression). Legacy cumulative-hash chains are read and retired at the next save.
+    Paused/limited/completed generations exclude later ordinary-chat spend, including after reload; retaining a
+    goal does not lock ordinary chat or its tools. Provider billing/usage exhaustion (including depleted credit
+    balances) projects limited separately from USD caps. Explicit temporary request/token-rate quotas do not latch
+    a provider limit; ambiguous bare quota errors remain ordinary failures.
     Web plugin tools and image/classifier helpers
     are rejected under finite caps because their accounting cannot be guaranteed. Eco must be off.
   - A shared pure predicate projects live/history goal tool rows: hide only successful redundant results with

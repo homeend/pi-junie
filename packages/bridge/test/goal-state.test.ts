@@ -111,11 +111,16 @@ describe.skipIf(!supported)(`goal setup and lifecycle${supported ? "" : " (SKIPP
   expect(events.some(e => e.kind === "text" && e.delta.includes("Goal started"))).toBe(false);
   expect(proxy.requests.filter(r => r.method === "POST")).toHaveLength(before);
  });
- it.each([402, 400])("projects provider billing exhaustion as limited, not a generic failure (%i)", async status => {
+ it.each([
+  { status: 402, type: "billing_error", message: "Monthly usage limit reached", limited: true },
+  { status: 400, type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.", limited: true },
+  { status: 429, type: "rate_limit_error", message: "Quota exceeded for metric 'Generate Content requests per minute' and limit 'GenerateRequestsPerMinutePerProjectPerModel'. Please retry in 20 seconds.", limited: false },
+  { status: 400, type: "invalid_request_error", message: "Invalid parameter", limited: false },
+ ])("distinguishes provider depletion from transient/request failures ($status: $message)", async ({ status, type, message, limited }) => {
   const proxy = await startFakeProxy({
    listing: path => path.endsWith("/v1/models") ? [200, { data: [{ id: "claude-sonnet-5-5" }], has_more: false }] : undefined,
    reply: () => "Never reached",
-   failure: { status, error: { type: status === 402 ? "billing_error" : "invalid_request_error", message: status === 402 ? "Monthly usage limit reached" : "Invalid parameter" } },
+   failure: { status, error: { type, message } },
   }); cleanup.push(() => proxy.close());
   const backend = await PiBackend.create({ stateDir: temp(), goalPackageDirectory: fileURLToPath(new URL("../../goal", import.meta.url)) });
   backend.bindProvider({ slotId: "anthropic", apiType: "anthropic", baseUrl: `${proxy.url}/a`, headers: {} }); await backend.modelsSettled(5000);
@@ -129,15 +134,16 @@ describe.skipIf(!supported)(`goal setup and lifecycle${supported ? "" : " (SKIPP
   cleanup.push(() => call("session/close", { sessionId }));
   await call("session/prompt", { sessionId, prompt: [{ type: "text", text: "/goal Provider limit" }] });
   const states = wire.updates("session_info_update").filter(p => "goal" in ((p.update as any)._meta ?? {})).map(p => (p.update as any)._meta);
-  if (status === 402) {
+  expect(states.at(-1).jetbrains.air.goal).toEqual(states.at(-1).goal);
+  if (limited) {
    expect(states.at(-1).goal).toMatchObject({ status: "limited", objective: "Provider limit" });
-   expect(states.at(-1).jetbrains.air.goal).toEqual(states.at(-1).goal);
    expect(states.at(-1).goal.tokenBudget).toBeUndefined(); // Provider limit is not a USD budget.
   } else expect(states.at(-1).goal).toBeNull();
   await call("session/close", { sessionId });
   const loaded = (await backend.resumeSession({ sessionId, cwd, questionForms: true }))!.session; cleanup.push(() => loaded.close());
-  expect(loaded.goal!.snapshot()!.policyState).toBe(status === 402 ? "limited" : "paused");
-  if (status === 402) expect(loaded.goal!.snapshot()).toMatchObject({ limitKind: "provider", reason: expect.stringContaining("provider") });
+  expect(loaded.goal!.snapshot()!.policyState).toBe(limited ? "limited" : "paused");
+  if (limited) expect(loaded.goal!.snapshot()).toMatchObject({ limitKind: "provider", reason: expect.stringContaining("provider") });
+  else expect(loaded.goal!.snapshot()!.limitKind).toBeUndefined();
   expect((loaded as any).goalState.braveOverride).toBe(false);
   expect(proxy.requests.filter(r => r.method === "POST")).toHaveLength(1);
  });

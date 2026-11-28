@@ -1,4 +1,5 @@
 // P4: bridge USD accounting, deliberately independent of AIR's rounded credit display and native tokens.
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -71,9 +72,9 @@ describe("goal cost ledger", () => {
  });
  it("replays hash-linked compact policy updates, preserving live/stored aliases and rejecting broken chains", () => {
   const ledger = fresh([entry("planning", 99)]);
-  const history: unknown[] = [ledger.serialize()];
-  let saved = ledger.serialize();
-  const save = () => { history.push(ledger.serializeUpdate(saved)); saved = ledger.serialize(); };
+  const history: unknown[] = [];
+  const save = () => ledger.persist(update => { history.push(update); });
+  save();
   ledger.observe("parent", "live", assistant("reply", .2)); save();
   ledger.refresh("parent", [entry("planning", 99), { id: "stored", type: "message", message: assistant("reply", .2) }]); save();
   ledger.register("child", [entry("old-child", 88)]); save();
@@ -90,6 +91,65 @@ describe("goal cost ledger", () => {
   const selected = history.slice();
   ledger.refresh("child", [entry("abandoned", .4)]); save();
   expect(GoalCostLedger.restoreHistory(selected).costUsd).toBeCloseTo(.5);
+ });
+ it("saves and restores thousands of live/stored updates with linear full-record hashing/cloning work", () => {
+  const ledger = fresh(); const history: unknown[] = []; const requests = 2500;
+  const stringify = JSON.stringify; const clone = structuredClone;
+  let work = 0;
+  const count = (value: any) => {
+   const sources = Array.isArray(value) ? value : value?.sources;
+   if (Array.isArray(sources)) work += sources.reduce((n, s) => n + (s?.observations?.length ?? 0), 0);
+  };
+  const encoded = vi.spyOn(JSON, "stringify").mockImplementation(((value: any, ...args: any[]) => { count(value); return (stringify as any)(value, ...args); }) as typeof JSON.stringify);
+  const cloned = vi.spyOn(globalThis, "structuredClone").mockImplementation((value, options) => { count(value); return clone(value, options); });
+  try {
+   const save = () => ledger.persist(update => { JSON.stringify(update); history.push(update); });
+   save();
+   for (let i = 0; i < requests; i++) {
+    const message = assistant(`response-${i}`, .000001);
+    ledger.observe("parent", `request-${i}`, message); save();
+    ledger.refresh("parent", [{ id: `entry-${i}`, type: "message", message }]); save();
+    expect(save()).toBe(false); // Unchanged timer/tool/boundary notifications do no serialization.
+   }
+   expect(history).toHaveLength(2 * requests + 1);
+   expect(work).toBeLessThan(requests * 20);
+   work = 0;
+   const restored = GoalCostLedger.restoreHistory(history);
+   expect(work).toBeLessThan(requests * 20);
+   expect(restored.serialize()).toEqual(ledger.serialize());
+   expect(restored.persist(() => { throw new Error("Unchanged restored ledger"); })).toBe(false);
+   restored.observe("parent", "after-load", assistant("after-load", .1));
+   restored.persist(update => { history.push(update); });
+   expect(GoalCostLedger.restoreHistory(history).costUsd).toBeCloseTo(.1025);
+  } finally { encoded.mockRestore(); cloned.mockRestore(); }
+ });
+ it("retains pending deltas when persistence fails, and keeps serialized history immutable", () => {
+  const ledger = fresh(); const history: unknown[] = [];
+  ledger.persist(update => { history.push(update); });
+  ledger.observe("parent", "live", assistant("reply", .2));
+  expect(() => ledger.persist(() => { throw new Error("disk unavailable"); })).toThrow("disk unavailable");
+  ledger.persist(update => { history.push(update); });
+  const before = JSON.stringify(history);
+  ledger.refresh("parent", [{ id: "stored", type: "message", message: assistant("reply", .2) }]);
+  expect(JSON.stringify(history)).toBe(before);
+  ledger.persist(update => { history.push(update); });
+  expect(GoalCostLedger.restoreHistory(history).serialize()).toEqual(ledger.serialize());
+ });
+ it("reads legacy state-hash deltas and checkpoints once before extending them with entry-hash deltas", () => {
+  const ledger = fresh();
+  const previous = ledger.serialize();
+  ledger.observe("parent", "live", assistant("reply", .2));
+  const current = ledger.serialize();
+  const legacy = { ...current, delta: true, previous: createHash("sha256").update(JSON.stringify(previous)).digest("hex") };
+  const restored = GoalCostLedger.restoreHistory([previous, legacy]);
+  expect(restored.serialize()).toEqual(current);
+  const history: any[] = [previous, legacy];
+  restored.persist(update => { history.push(update); });
+  expect(history.at(-1).delta).toBeUndefined(); // Retire the legacy chain at the next successful save.
+  restored.refresh("parent", [{ id: "stored", type: "message", message: assistant("reply", .2) }]);
+  restored.persist(update => { history.push(update); });
+  expect(history.at(-1).chain).toBe("entry");
+  expect(GoalCostLedger.restoreHistory(history).serialize()).toEqual(restored.serialize());
  });
  it("does not infer unknown prices/usage as zero; explicit free pricing is valid", () => {
   expect(goalModelPriced({ cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } })).toBe(true);
@@ -208,6 +268,7 @@ describe.skipIf(!supported)(`goal cost real runtime/provider${supported ? "" : "
   const bytes = () => pi.sessionManager.getBranch().filter(e => e.type === "custom" && e.customType === GOAL_POLICY_ENTRY).reduce((n, e) => n + JSON.stringify(e).length, 0);
   const initial = bytes();
   expect(initial).toBeLessThan(2000);
+  const snapshots = vi.spyOn(policy.ledger!, "serialize");
   const batch = (from: number, to: number) => {
    for (let i = from; i < to; i++) {
     const message = assistant(`response-${i}`, .001);
@@ -220,6 +281,8 @@ describe.skipIf(!supported)(`goal cost real runtime/provider${supported ? "" : "
   batch(40, 80); const second = bytes() - initial - first;
   expect(second).toBeLessThan(first * 1.15);
   expect(policy.ledger!.costUsd).toBeCloseTo(.08);
+  expect(snapshots).not.toHaveBeenCalled(); // Policy.save must not clone/stringify cumulative state.
+  snapshots.mockRestore();
   policy.restore("long-goal");
   expect(policy.ledger!.costUsd).toBeCloseTo(.08);
  });
