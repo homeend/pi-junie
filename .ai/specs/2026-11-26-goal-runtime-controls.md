@@ -1,5 +1,5 @@
 # Goal runtime controls and observable state
-Status: approved
+Status: implemented
 
 Type: Copied package
 Companion: `.ai/specs/2026-11-26-goal-setup-state-and-control.md`
