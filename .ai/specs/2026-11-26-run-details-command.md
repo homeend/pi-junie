@@ -2,6 +2,12 @@
 
 Status: implemented
 
+> Superseded by [Interactive run-details diagnostics plugin](2026-11-27-interactive-run-details-plugin.md)
+> and [AIR run-details command](2026-11-27-air-run-details-command.md). Kept unchanged below as history: the
+> historical implemented marker did not correspond to a handler in the audited checkout. It is not evidence
+> of shipped behaviour. The replacement specs own the current contract and explicitly exclude headless Pi
+> diagnostics; the old heading, duplicated cwd fields, guessed paths and future headless scope below do not apply.
+
 Type: Bridge change (packages/bridge)
 
 ## Summary

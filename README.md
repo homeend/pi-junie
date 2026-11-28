@@ -53,13 +53,22 @@ for now. `PI_AIR_JUNIE_COST=0` leaves it out.
   Readable summary: `grep -v ':wire ' .pi-dev/pi-air.log`
 - Switches: `PI_AIR_TRUST_PROJECT=0` (no project skills), `PI_AIR_JUNIE_EXECUTE_TOOL=0` (IDE router keeps its
   MCP name instead of Junie's `execute_tool`; see `packages/bridge/src/pi/junie-compat.ts`), `PI_AIR_PLUGINS=0` (no plugins),
-  `PI_AIR_WELCOME=0` (no welcome message), `PI_AIR_JUNIE_COST=0` (no Junie Cost).
+  `PI_AIR_WELCOME=0` (no welcome message), `PI_AIR_JUNIE_COST=0` (no Junie Cost),
+  `PI_AIR_RUN_DETAILS=0` (no bundled run-details integration or diagnostic command).
 - Junie's keys, set in the `env` of the `acp.json` entry or the environment: `JUNIE_API_KEY` adds a JetBrains AI
   model group; `JUNIE_ANTHROPIC_API_KEY` / `JUNIE_OPENAI_API_KEY` / `JUNIE_GOOGLE_API_KEY` give that vendor's models
   without AIR; `JUNIE_MODEL` / `JUNIE_EFFORT` pick new chats' model. Junie's custom model profiles (`~/.junie/models/*.json`)
   appear as "Custom models" (`JUNIE_MODEL=custom:<profile>`). See `packages/junie-config/README.md`.
 - `/stats` (or `/usage`, `/cost`, `/credits`) in a chat: tokens and cost (credits = USD) per model and per prompt,
   as in Junie. AIR shows the chat's total cost on its session row.
+- `/run-details` (built in, no arguments): one read-only `Pi-junie run details` report in AIR's chat, including
+  process/runtime identity, distinct process/project paths, isolated bridge/session locations and configured logs.
+  It works before the first model turn without a provider/login, model/tool call or Pi transcript creation.
+  Application and enabled ACP wire logging share the startup-configured sink; `PI_AIR_WIRE=0` shows wire logging
+  as disabled. Diagnostics create no files or logs, but AIR's normal conversation/wire history may retain the
+  response. **Full local paths are included: review before sharing.** `PI_AIR_RUN_DETAILS=0` removes the command
+  from the list; disabled command text is not a diagnostic interface. Offline replay/backend tests cover this
+  integration; attended AIR rendering/platform checks are still pending.
 - Node binary: taken from `PATH`, otherwise the newest `~/.nvm` Node 24+. Override with `PI_AIR_NODE`.
 - Pi state for the bridge is kept apart from your `~/.pi/agent` (in `~/.pi/pi-junie/`), so your own Pi
   logins are never sent to AIR's proxy.
@@ -77,9 +86,10 @@ pi -e ./packages/goal             # Node 24+: native goals, tools and /goal edit
 `/run-details` takes no arguments and opens a scrollable viewer: Up/Down, PageUp/PageDown, Home/End; Esc closes it.
 Copy with Pi's existing selection/copy in fullscreen mode or the terminal's native selection in regular mode.
 It needs no model credentials, creates no diagnostic files/logs, and shows full local paths: review before sharing.
-It is TUI-only; `pi -p "/run-details"`, RPC and JSON are not diagnostic interfaces. This package alone adds nothing
-in AIR; that front end awaits the dependent spec `.ai/specs/2026-11-27-air-run-details-command.md` (not shipped here).
-See [Run details](packages/run-details/README.md) for fields, truthful logging states and copying limitations.
+The plain-Pi command is TUI-only; `pi -p "/run-details"`, RPC and JSON are not diagnostic interfaces. AIR uses
+its own built-in bridge command, not the plugin's TUI handler, with the same shared collector/formatter and
+additional bridge metadata. See [Run details](packages/run-details/README.md) for fields, truthful logging states
+and copying limitations.
 
 [Goal runtime](packages/goal/README.md) (`pi-junie-goal`, maintained copy of `pi-codex-goal@0.7.8`) supports
 interactive and headless Pi on Node 24+, with native `/goal`, `/create-goal`, existing tools, objective-preserving
@@ -111,7 +121,7 @@ packages/junie-config/     Junie Config, built-in plugin: Junie's settings, keys
 packages/jetbrains-ai/     JetBrains AI provider (copy of junie-pi's package), used with JUNIE_API_KEY
 packages/goal/             pi-junie-goal, maintained pi-codex-goal copy: Node 24+ native runtime/control API; AIR mapping pending
 packages/plugin-manager/   /plugins for Pi in the terminal: switch installed Pi packages on and off from inside Pi
-packages/run-details/      /run-details for interactive Pi: transient diagnostics; shared collector, AIR front end pending
+packages/run-details/      /run-details for interactive Pi; shared read-only diagnostics used by AIR's bridge command
 ```
 
 ## Developing

@@ -17,10 +17,16 @@ import type { JsonObject, Transport } from "./acp/jsonrpc.ts";
 import { createLogger, type LogLevel, redactSecrets } from "./core/log.ts";
 import { PiBackend } from "./pi/backend.ts";
 import { withoutPlaceholderAuth } from "./pi/proxy-auth.ts";
+import { describeRunDetailsStartup } from "./pi/run-details-host.ts";
 
 const LOG_FILE = process.env.PI_AIR_LOG;
 const WIRE = process.env.PI_AIR_WIRE !== "0";
 const DEBUG = process.env.PI_AIR_DEBUG === "1";
+const runDetailsStartup = describeRunDetailsStartup({
+	logFile: LOG_FILE, wireEnabled: WIRE, processCwd: process.cwd(),
+	runDetailsFlag: process.env.PI_AIR_RUN_DETAILS,
+	packageDirectory: fileURLToPath(new URL("../../run-details", import.meta.url)),
+});
 const stdoutWrite = process.stdout.write.bind(process.stdout);
 
 function sink(level: LogLevel, scope: string, message: string): void {
@@ -125,16 +131,18 @@ for (const [id, error] of Object.entries(junieProfiles.errors)) log.error(`Junie
 const backend = await PiBackend.create({
 	logger: log.child("pi"),
 	version: "0.1.0",
+	runDetailsHost: { entrypoint: fileURLToPath(import.meta.url), logs: runDetailsStartup.logs },
 	trustProject: process.env.PI_AIR_TRUST_PROJECT !== "0", // PI_AIR_TRUST_PROJECT=0: no project skills
 	// Junie compatibility: AIR's IDE router as `execute_tool` (PI_AIR_JUNIE_EXECUTE_TOOL=0 keeps the MCP name)
 	junieCompat: { executeToolAlias: process.env.PI_AIR_JUNIE_EXECUTE_TOOL !== "0" },
 	// Junie's keys and model choice from the environment (JUNIE_API_KEY, JUNIE_<VENDOR>_API_KEY, JUNIE_MODEL, ...).
 	junie: { credentials: junieCredentials(), model: junieModelChoice(), profiles: junieProfiles.profiles },
 	// Built-in plugins from this repository's packages: Junie Config (Junie's settings from the environment; inert
-	// without them) and Junie Cost (PI_AIR_JUNIE_COST=0 leaves it out).
+	// without them), Junie Cost (PI_AIR_JUNIE_COST=0 opts out) and run-details (PI_AIR_RUN_DETAILS=0 opts out).
 	bundledPlugins: [
 		fileURLToPath(new URL("../../junie-config", import.meta.url)),
 		...(process.env.PI_AIR_JUNIE_COST === "0" ? [] : [fileURLToPath(new URL("../../junie-cost", import.meta.url))]),
+		...(runDetailsStartup.packageDirectory ? [runDetailsStartup.packageDirectory] : []),
 	],
 	// Plugins installed with `pi install` (e.g. subagents) are found in the user's Pi agent dir; PI_AIR_PLUGINS=0 skips them.
 	piAgentDir: process.env.PI_AIR_PLUGINS === "0" ? undefined : getAgentDir(),

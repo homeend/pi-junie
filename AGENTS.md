@@ -64,4 +64,9 @@ AIR (and in plain Pi when the feature runs there), then a merge by the owner.
 - Never merge into `main` without the owner's explicit OK. Before asking, the branch is merge-ready in its own
   worktree: `main` merged into it, conflicts resolved, `npm run check` and `npm test` passing.
 - A reviewer reports and changes nothing. Only the implementer edits a branch.
+- **A merged feature is not in `scripts/pi-jbai` yet.** That agent runs a copy of the repository at a fixed
+  commit (`.dev-tools/pi-junie`), not this checkout. When a command, tool or fix that is on `main` is missing
+  there, that is the first cause to name: the owner runs `scripts/dev.sh agent update` in the main checkout and
+  starts `scripts/pi-jbai` again. `scripts/dev.sh agent` shows how far the copy is behind. Say this after every
+  merge of package changes; do not run the update yourself.
 - There is no issue tracker and there are no pull requests (`.ai/trackers/local.md`). Do not use `gh`.

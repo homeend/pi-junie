@@ -1,5 +1,5 @@
 # AIR run-details command
-Status: approved
+Status: implemented
 Depends on: .ai/specs/2026-11-27-interactive-run-details-plugin.md
 Supersedes: .ai/specs/2026-11-26-run-details-command.md
 
