@@ -124,7 +124,7 @@ export class FakeBackend implements AgentBackend {
 		this.listeners.add(l);
 		return () => this.listeners.delete(l);
 	}
-	installedPlugins() {
+	installedPlugins(): { name: string; version?: string }[] {
 		return [];
 	}
 	welcomeText?: string;
