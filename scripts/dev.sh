@@ -5,6 +5,7 @@
 #   scripts/dev.sh setup                install everything below; safe to run again
 #   scripts/dev.sh check                report what is installed; changes nothing
 #   scripts/dev.sh agent [update [ref]] the development agent (what scripts/pi-jbai runs): show it, or move it to main / a commit
+#   scripts/dev.sh agent why [session]   is the development agent stuck? what its session waits for, and for how long
 #   scripts/dev.sh worktree [dir]       prepare a task worktree (dependencies + skills); default: current dir
 #   scripts/dev.sh audit <spec>         spec audit by a second model, headless Pi (default: Sol)
 #   scripts/dev.sh air-test [dir]       put a worktree under test in AIR (the pi-junie-dev agent entry)
@@ -215,7 +216,11 @@ cmd_agent() {
       agent_plugins
       say "Done. Running sessions keep the old code until restarted."
       ;;
-    *) die "usage: scripts/dev.sh agent [status | update [commit]]" ;;
+    why)
+      # What a session of the development agent is doing: waiting for you, the model, a tool or a sub-agent.
+      node "$MAIN/scripts/dev-tools/session-why.mjs" "$DEV_AGENT_DIR" ${2:+"$2"}
+      ;;
+    *) die "usage: scripts/dev.sh agent [status | update [commit] | why [session id or file]]" ;;
   esac
 }
 

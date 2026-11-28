@@ -50,7 +50,10 @@ third-party plugins from its own Pi folder, at the versions in `scripts/dev-tool
 feature is merged and you trust it, `scripts/dev.sh agent update` moves the copy to the current `main` (or to a
 commit you name), and from then on you work with the new feature. Until then a merged command or tool is
 missing in `scripts/pi-jbai`; it says so on start when `main` has package changes its copy lacks, and so does
-`scripts/feature done`. `scripts/dev.sh agent` shows where it stands
+`scripts/feature done`. `scripts/dev.sh agent why` answers "is it stuck?": it reads the newest session file of the development agent
+and prints what the session waits for (you, the model, a tool or a sub-agent), for how long, the open to-do
+items, where the session's time went and its errors; give it a session id for another session.
+`scripts/dev.sh agent` shows where it stands
 and prints an AIR entry (`pi-junie-stable`) for using the same agent in AIR. `scripts/pi-jbai --bare` is plain Pi
 with only the JetBrains AI provider, for when the development agent itself is broken.
 

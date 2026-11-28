@@ -27,6 +27,14 @@ How to start a sub-agent in your agent, and which reviewer runs how: `references
 - After every finished step append one line to the ledger: what was done, the commit, what comes next. A new
   chat continues from the ledger and `scripts/feature status`, not from memory.
 - Nothing is pushed, and nothing is merged into `main` without the user's "merge".
+- **When you stop and wait for the user, it must look like waiting.** Start that message with
+  `Waiting for you:` and the one thing you need. If you keep a to-do list, set every item that is `in_progress`
+  back to `pending` first and put what it waits for into its subject: an item is in progress only while a tool
+  or a sub-agent is working on it. A list that still shows "running" after your turn ended reads as a hang.
+- Before you wait for a sub-agent or a review, say in one line what you wait for and how long it usually takes
+  (an implementer or a review: 5 to 15 minutes). Nothing appears on screen during that wait.
+- "Is it stuck?" has an answer outside this chat: `scripts/dev.sh agent why` in the main checkout reads the
+  session file and says what the session waits for (the user, the model, a tool, a sub-agent) and for how long.
 
 ## 1. Where it stands
 
