@@ -1,4 +1,4 @@
-// P3: real maintained runtime, real Pi session, offline provider. USD policy is P4.
+// P3/P4: real maintained runtime, real Pi session, offline provider and bridge-owned USD accounting.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -58,9 +58,9 @@ async function connect(reply?: FakeProxyOptions["reply"], planning = false) {
 }
 
 describe.skipIf(!supported)(`goal setup and lifecycle${supported ? "" : " (SKIPPED: requires Node >=24)"}`, () => {
- it("runs recorded-shape setup through ACP and the real copied runtime (P4 availability gate overridden only in this test)", async () => {
+ it("runs recorded-shape setup through ACP and the real copied runtime with production availability", async () => {
   const { backend, proxy, cwd } = await connect();
-  backend.goalAvailable = () => true; // Production stays fail-closed until monetary policy is installed in P4.
+  expect(backend.goalAvailable()).toBe(true);
   const wire = new MemoryWire();
   wire.clientHandler = () => ({ action: "accept", content: { braveMode: "auto" } });
   new AcpAgent(wire.agentTransport, backend);
@@ -92,7 +92,11 @@ describe.skipIf(!supported)(`goal setup and lifecycle${supported ? "" : " (SKIPP
   session.goal!.subscribe(s => seen.push(s?.status ?? "absent"));
   expect((await start("Small objective")).stop).toBe("end_turn");
   expect(seen).toContain("active");
-  expect(session.goal!.snapshot()).toMatchObject({ objective: "Small objective", status: "complete", policyState: "complete", goalCostUsd: 0 });
+  expect(session.goal!.snapshot()).toMatchObject({ objective: "Small objective", status: "complete", policyState: "complete", goalCostUsd: expect.any(Number) });
+  expect(session.goal!.snapshot()!.goalCostUsd).toBeGreaterThan(0);
+  const finalCost = session.goal!.snapshot()!.goalCostUsd;
+  await session.prompt({ text: "Ordinary chat after completion", images: [] }, () => {}, new AbortController().signal, async () => "reject");
+  expect(session.goal!.snapshot()!.goalCostUsd).toBe(finalCost);
   expect(session.goal!.snapshot()!.llmTokenBudget).toBeUndefined();
   const requests = proxy.requests.filter(r => r.method === "POST");
   expect(requests.length).toBeGreaterThan(0);
@@ -149,8 +153,11 @@ describe.skipIf(!supported)(`goal setup and lifecycle${supported ? "" : " (SKIPP
   }, async () => { setups++; return setups === 1 ? { action: "accept", approval: "brave", reviewPlan: true } : { action: "decline" }; });
   expect(reviews).toBe(1);
   expect(setups).toBe(decision === "back-to-goal-setup" ? 2 : 1);
-  if (decision === "start-goal") expect(session.goal!.snapshot()!.status).toBe("complete");
-  else expect(session.goal!.snapshot()).toBeUndefined();
+  if (decision === "start-goal") {
+   expect(session.goal!.snapshot()!.status).toBe("complete");
+   // Two execution responses only; earlier planning is in session usage, not the goal baseline.
+   expect(session.goal!.snapshot()!.goalCostUsd).toBeCloseTo(.000188, 10);
+  } else expect(session.goal!.snapshot()).toBeUndefined();
   expect(session.planMode()).toBe(decision === "revise");
  });
  it("refreshes the latest edit in the already-owned continuation, without an extra provider request", async () => {

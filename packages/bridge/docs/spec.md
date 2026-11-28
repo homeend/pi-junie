@@ -476,7 +476,7 @@ layer boundaries. These offline checks do not establish AIR rendering, path copy
 results; the [AIR spec's hand check](../../../.ai/specs/2026-11-27-air-run-details-command.md#check-in-air) remains
 required before owner merge approval.
 
-### 3.5 Goal setup/control foundation (adapter not yet enabled)
+### 3.5 Goal setup/control and USD policy (presentation/hand checks pending)
 
 `core/goal.ts` defines optional session-lifetime goal observation/control and typed setup outcomes separately
 from question forms, with native LLM tokens and USD policy in distinct fields. Existing backends remain valid
@@ -506,7 +506,7 @@ records remain retained with a paused bridge policy and `/goal clear` recovery e
 do not permit blocked→paused; the bridge does not rewrite native entries to fake that transition. Complete/native
 limited records keep their final lifecycle. Close invalidates observation/timers before awaiting abort/disposal.
 
-Accepted uncapped setup creates the runtime once (unlimited native tokens) and starts exactly one initial prompt.
+Accepted setup creates the runtime once (unlimited native tokens) and starts exactly one initial prompt.
 Optional read-only planning reuses the plan plugin with start-goal/revise/stop/back-to-goal-setup choices, without
 calling `/plan implement` as a second activation. Scoped Brave is in-memory only, shared with the existing child
 permission gate, and removed on clear/complete/pause/cancel/error; the persisted owner approval choice is never
@@ -514,13 +514,34 @@ restored over a newer change. Goal mutation tools need no separate filesystem gr
 in hosted sessions: only the user starts/edits objectives. No edit_goal is exposed. Parent/child transcript sinks
 stay attached across native owned continuations, including an edited objective in the next scheduled provider input.
 
-This remains an intermediate foundation, not completed AIR support: `goalAvailable()` is deliberately false
-until P4 installs authoritative USD policy/ledger/provider/child guards, so the real driver advertises no goal
-descriptor/command/route. Direct typed capped setup fails before execution rather than accepting an unenforced
-cap; native tokens are never used as dollars. P3 tests explicitly override only that final availability gate for
-one real-copy/fake-proxy ACP integration; other lifecycle/plan/clock/permission tests run the actual copied runtime
-through the backend. P4 must replace the temporary zero-USD derivation/cap rejection and enable the final gate only
-when complete. P5 owns conditional row suppression and final documentation. No AIR or native hand check is claimed.
+P4 enables the final runtime-gated descriptor/command/control route and replaces the temporary zero-USD field
+with `GoalCostLedger`. Its version-1 `pi-junie-goal-policy` custom entries live only in the isolated bridge transcript:
+public runtime API version, goal/generation, approved cap, accrued USD, hashed Pi source identities/checkpoints,
+entry cursors and one-to-one response/entry aliases, policy state/cause and update time. Reopening/forking restores
+only the selected branch's policy, retains final child charges and never starts paid work or restores Brave.
+Missing, malformed or unknown policy disables execution with `/goal clear` recovery, not an assumed fresh budget.
+Objective edits preserve the ledger; clear retires it; a new explicit goal checkpoints all prior planning/usage.
+
+Instance-local guards on Pi's public model runtime cover ordinary/retry calls, registry helpers (including actual
+Junie Cost summaries), cache warming and native compaction. Authoritative entries are refreshed at tool/provider
+boundaries and helper completion. Assistant, standalone usage and compaction/branch summary categories count all
+billing channels. Pending/stored observations and aggregated summaries are linked rather than double counted.
+Registered in-process children/grandchildren get checkpoints before binding/session_start and before their first
+request; their billing observers outlive visible relay completion for final drains. At the unrounded USD cap, the
+persisted latch denies continuation and provider/tool dispatch, pauses the native runtime and aborts managed
+parent/children plus helper request signals. Async provider payload transforms recheck the policy before dispatch.
+Final in-flight charges may overshoot and increase the limited panel; edit/model tool changes cannot reset it.
+Clear remains separate and does not abort current requests/tools. A completed goal excludes later ordinary chat.
+Close invalidates publication first, aborts/awaits managed work, then drains accounting before disposal.
+
+Finite caps require explicit valid model prices (including explicit free zero) and observed usage. Unknown models,
+missing usage, policy storage failures and external/unadopted child runtimes fail closed. Web plugin model paths
+and image/classifier operations have no guaranteed bridge usage oracle and are rejected under finite caps rather
+than treated as free; uncapped/native Pi behavior is unchanged. No copied-cost/provider package is modified.
+`test/goal-cost.test.ts` exercises the ledger plus the real runtime/fake proxy, actual Junie Cost helper, native
+compaction, parallel children/grandchildren, pricing/usage failures, async pre-dispatch race, edit/reopen/clear and
+no-post-latch-request oracles. P5 still owns conditional row suppression and final documentation. These offline
+checks are not an AIR or native hand check.
 
 ## 4. Testing: replay simulator
 

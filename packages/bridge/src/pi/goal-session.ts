@@ -3,6 +3,7 @@ import type { GoalControlResult, GoalControlSnapshot } from "pi-junie-goal/contr
 import type { GoalControl, GoalSnapshot } from "../core/goal.ts";
 import { displayedGoalStatus, validGoalObjective } from "../core/goal.ts";
 import type { GoalRuntimeHost } from "./goal-runtime.ts";
+import type { GoalCostPolicy } from "./goal-cost-policy.ts";
 
 export const GOAL_RECOVERY = "Saved goal is paused; paid work and Brave Mode do not resume on load. Run /goal clear, then /goal <objective> to start again.";
 
@@ -26,22 +27,36 @@ export class GoalSession implements GoalControl {
  get setupSignal(): AbortSignal { return this.setupAbort.signal; }
 
  readonly host: GoalRuntimeHost;
- constructor(host: GoalRuntimeHost) {
+ readonly costs?: GoalCostPolicy;
+ constructor(host: GoalRuntimeHost, costs?: GoalCostPolicy) {
   this.host = host;
+  this.costs = costs;
   this.detach = host.subscribe(s => this.changed(s));
+  if (costs) {
+   costs.onChange = () => this.publish();
+   costs.onBlocked = () => {
+    this.running = false; this.brave = false;
+    if (this.host.snapshot()?.goal?.status === "active") this.require(this.host.controller().pause());
+    this.publish();
+   };
+  }
  }
  get available() { return !this.closed && this.host.available; }
  get unavailableReason() { return this.host.unavailableReason; }
- get continuationAllowed() { return this.available && this.running; }
+ get continuationAllowed() { return this.available && this.running && !this.costs?.blocked; }
  get braveOverride() { return this.continuationAllowed && this.brave && this.host.snapshot()?.goal?.status === "active"; }
 
  /** Called immediately after bind, with continuation still denied since before session_start. */
  restore(): void {
   const goal = this.host.snapshot()?.goal;
-  if (!goal || goal.status === "complete" || goal.status === "budgetLimited") return;
+  if (!goal) return;
+  this.costs?.restore(goal.goalId);
+  this.generation = Math.max(this.generation, this.costs?.ledger?.generation ?? 0);
+  if (goal.status === "complete" || goal.status === "budgetLimited" || this.costs?.ledger?.state === "limited") { this.publish(); return; }
   this.restoring = true;
   this.lastReason = GOAL_RECOVERY;
   if (goal.status === "active" || goal.status === "waiting") this.require(this.host.controller().pause());
+  this.costs?.lifecycle("paused");
   this.restoring = false;
   this.publish();
  }
@@ -49,16 +64,17 @@ export class GoalSession implements GoalControl {
   const native = this.host.snapshot();
   const g = native?.goal;
   if (!this.available || !native || !g) return undefined;
-  const limited = g.status === "budgetLimited";
+  const ledger = this.costs?.ledger;
+  const limited = g.status === "budgetLimited" || ledger?.state === "limited";
   return {
    goalId: g.goalId, objective: g.objective, status: g.status,
-   reason: this.lastReason ?? g.blockedReason ?? g.waitingReason ?? (g.status === "paused" ? "Goal paused. Run /goal clear, then /goal <objective> to start again." : limited ? "Goal reached its native token/provider limit." : undefined),
-   createdAtMs: g.createdAt * 1000, updatedAtMs: g.updatedAt * 1000,
+   reason: ledger?.cause ?? this.lastReason ?? g.blockedReason ?? g.waitingReason ?? (g.status === "paused" ? "Goal paused. Run /goal clear, then /goal <objective> to start again." : limited ? "Goal reached its native token/provider limit." : undefined),
+   createdAtMs: g.createdAt * 1000, updatedAtMs: Math.max(g.updatedAt * 1000, ledger?.updatedAtMs ?? 0),
    elapsedActiveSeconds: Math.floor(native.liveActiveSeconds), llmTokensUsed: g.usage.tokensUsed,
    ...(g.tokenBudget === null ? {} : { llmTokenBudget: g.tokenBudget }),
-   // Monetary policy/ledger is installed in P4, never derived from native tokens.
-   goalCostUsd: 0,
-   policyState: limited ? "limited" : g.status === "complete" ? "complete" : g.status === "active" && this.running ? "running" : "paused",
+   goalCostUsd: ledger?.costUsd ?? 0,
+   ...(ledger?.cap === undefined ? {} : { costLimitUsd: ledger.cap }),
+   policyState: limited ? "limited" : ledger?.state === "disabled" ? "disabled" : g.status === "complete" ? "complete" : g.status === "active" && this.running ? "running" : "paused",
    generation: this.generation, revision: native.revision,
   };
  }
@@ -67,11 +83,14 @@ export class GoalSession implements GoalControl {
   this.listeners.add(listener);
   return () => { this.listeners.delete(listener); };
  }
- activate(objective: string, brave: boolean): void {
+ activate(objective: string, brave: boolean, cap?: number): void {
   this.lastReason = undefined;
   this.running = true;
   this.brave = brave;
-  try { this.require(this.host.controller().create(objective, null)); }
+  try {
+   this.require(this.host.controller().create(objective, null));
+   this.costs?.start(this.host.snapshot()!.goal!.goalId, this.generation, cap);
+  }
   catch (error) { this.running = false; this.brave = false; throw error; }
   this.publish();
  }
@@ -85,7 +104,9 @@ export class GoalSession implements GoalControl {
   this.setupGeneration++;
   this.setupAbort.abort(); this.setupAbort = new AbortController();
   this.running = false; this.brave = false;
+  this.costs?.refresh();
   this.require(this.host.controller().clear());
+  this.costs?.clear();
   this.publish();
  }
  /** Stop/cancel and failures retire execution, unlike clear which does not abort current work. */
@@ -105,6 +126,7 @@ export class GoalSession implements GoalControl {
   }
   if (s.goal && s.goal.status !== "active") this.brave = false;
   if (s.goal && ["complete", "paused", "blocked", "budgetLimited"].includes(s.goal.status)) this.running = false;
+  if (s.goal) this.costs?.lifecycle(s.goal.status);
   if (!this.restoring) this.publish();
  }
  private publish(): void {
@@ -129,11 +151,12 @@ export class GoalSession implements GoalControl {
    await waitForIdle();
   }
  }
- dispose(): void {
+ dispose(disposeCosts = true): void {
   if (this.closed) return;
   this.closed = true; this.running = false; this.brave = false; this.setupGeneration++;
   this.setupAbort.abort();
   clearInterval(this.timer); this.timer = undefined;
+  if (disposeCosts) this.costs?.dispose();
   this.detach(); this.listeners.clear(); this.host.dispose();
  }
 }

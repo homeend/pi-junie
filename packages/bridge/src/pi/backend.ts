@@ -47,6 +47,8 @@ import { AGENT_TOOL, installChildSessionHook, markBridgeSession, SubagentRelay, 
 import { bundledPlugin, type DetectedPlugin, detectPlugins, genericBridgePlugins, GOAL_PLUGIN, GOAL_TOOLS, JUNIE_COST_PLUGIN, has, pluginDisabled, pluginTools, pluginWelcomeLines, SUBAGENT_TOOLS, SUBAGENTS_PLUGIN, TODO_PLUGIN, TODO_TOOLS } from "./plugins.ts";
 import { goalAdapterAvailability, GoalRuntimeHost, type GoalRuntimeSupport, preflightGoalRuntime } from "./goal-runtime.ts";
 import { GoalSession } from "./goal-session.ts";
+import { GoalCostPolicy } from "./goal-cost-policy.ts";
+import { goalModelPriced } from "./goal-cost.ts";
 import { validGoalObjective, type GoalSetupResult } from "../core/goal.ts";
 import { discoverModels, type ListedModel, listingIdMatches } from "./discovery.ts";
 
@@ -191,9 +193,10 @@ export class PiBackend implements AgentBackend {
 	goalRuntimeSupport(): GoalRuntimeSupport { return this.goalSupport; }
 
 	goalAvailable(): boolean {
-		// P3 setup/control/observation is wired; P4 must install monetary policy before enabling AIR.
-		return goalAdapterAvailability(this.goalSupport, false).available;
+		return goalAdapterAvailability(this.goalSupport, true).available;
 	}
+
+	createGoalCostPolicy(): GoalCostPolicy { return new GoalCostPolicy(this.runtime); }
 
 	identity() {
 		return { name: "pi-junie", title: "Pi", version: `${this.version} (pi ${PI_VERSION})` };
@@ -878,6 +881,7 @@ class PiSession implements BackendSession {
 		const state = this.goalState!;
 		const host = state.host;
 		this.pi = await this.backend.createPiSession(this.id, this.cwd, model, this.thinkingLevel(), this.gate, this.context, askUserTool(() => this.askUser), host);
+		state.costs?.attachRoot(this.pi);
 		this.commandList = undefined; // A formerly unpriced/unready session may now have a controller.
 		if (host.available) {
 			try { state.restore(); }
@@ -919,7 +923,7 @@ class PiSession implements BackendSession {
 		const support = backend.goalRuntimeSupport();
 		if (context.questionForms && support.available) {
 			const host = new GoalRuntimeHost(support, { continuationAllowed: () => this.goalState?.continuationAllowed ?? false });
-			this.goalState = new GoalSession(host);
+			this.goalState = new GoalSession(host, backend.createGoalCostPolicy());
 		}
 	}
 
@@ -1156,6 +1160,7 @@ class PiSession implements BackendSession {
 	async selectModel(ref: ModelRef): Promise<void> {
 		const model = this.backend.resolveModel(ref);
 		if (!model) throw new Error(`model ${ref.slotId}/${ref.modelId} is not available`);
+		if (this.goalState?.costs?.ledger?.cap !== undefined && !goalModelPriced(model)) throw new Error("Model pricing is unknown. Clear the saved goal or choose a priced model.");
 		this.backend.log.info(`session ${this.id}: model ${fmt(this.model)} -> ${fmt(ref)}`);
 		this.model = ref;
 		this.meta.mix = undefined;
@@ -1203,6 +1208,7 @@ class PiSession implements BackendSession {
 		const mix = this.backend.modelMixes().find((m) => m.id === id);
 		const model = mix && this.backend.resolveModel(mix.model);
 		if (!mix || !model) throw new Error(`Default level ${id} is not available`);
+		if (this.goalState?.costs?.ledger?.cap !== undefined && !goalModelPriced(model)) throw new Error("Model pricing is unknown. Clear the saved goal or choose a priced model.");
 		if (mix.eco && this.goal?.snapshot()?.status === "active") throw new Error("Disable the active goal before enabling Eco mode");
 		this.backend.log.info(`session ${this.id}: Default level ${this.meta.mix ?? "none"} -> ${id} (${fmt(mix.model)}${mix.effort ? ` effort ${mix.effort}` : ""})`);
 		this.model = mix.model;
@@ -1257,6 +1263,8 @@ class PiSession implements BackendSession {
 		this.toolInfo = (name) => pi.getAllTools().find((t) => t.name === name);
 		this.allTools = () => pi.getAllTools();
 		pi.on("tool_call", async (event) => {
+			const blocked = this.goalState?.costs?.toolBlock();
+			if (blocked) return blocked;
 			// A call made by another tool (e.g. the execute_tool alias forwarding to the IDE router) was approved with its parent.
 			if ((event as { parentToolCallId?: string }).parentToolCallId) return undefined;
 			// Subagents run in the foreground for now: their child session lives within the parent's turn.
@@ -1271,6 +1279,9 @@ class PiSession implements BackendSession {
 	private async permit(call: { toolCallId: string; toolName: string; input: Record<string, unknown> }, subagentId?: string): Promise<{ block: true; reason: string } | undefined> {
 		const log = this.backend.log;
 		withoutBackgroundFetch(call.toolName, call.input);
+		const blocked = this.goalState?.costs?.toolBlock();
+		if (blocked) return blocked;
+		if (this.goalState?.costs?.ledger?.cap !== undefined && ["web_search", "source_check", "fetch_content", "get_search_content"].includes(call.toolName)) return { block: true, reason: "Web plugin model/helper accounting is not tracked under a goal USD soft cap. Clear the goal and retry without a cap to use these tools." };
 		if (this.goalState && call.toolName === "create_goal") return { block: true, reason: "Only the user can start an AIR goal with /goal. Edit the objective with the panel pencil/control, or /goal clear first." };
 		if (this.planningGoal && !READ_ONLY_TOOLS.has(call.toolName) && !PLAN_MODE_TOOLS.includes(call.toolName) && this.toolInfo?.(call.toolName)?.annotations?.readOnlyHint !== true) return { block: true, reason: "Goal planning is read-only; start the goal at plan review before executing work." };
 		if (this.approvedUpfront(call.toolName, call.input)) return undefined;
@@ -1290,7 +1301,7 @@ class PiSession implements BackendSession {
 		log.info(`session ${this.id}${subagentId ? ` subagent ${subagentId}` : ""}: permission ${call.toolName} ${call.toolCallId} -> ${decision}`);
 		if (decision === "allow_always") this.alwaysAllowed.add(call.toolName);
 		if (decision === "reject") return { block: true, reason: "The user rejected this tool call." };
-		return undefined;
+		return this.goalState?.costs?.toolBlock();
 	}
 
 	/** Runs a turn, tracking its phase so messages typed meanwhile (steer) know where to go. */
@@ -1341,8 +1352,7 @@ class PiSession implements BackendSession {
 		const settings = await setup({ reviewPlanAvailable }, AbortSignal.any([signal, state.setupSignal]));
 		if (settings.action !== "accept" || signal.aborted || this.closed || state.setupGeneration !== generation) return { stop: "end_turn" };
 		if ((settings.approval !== "auto" && settings.approval !== "brave") || (settings.reviewPlan !== undefined && (typeof settings.reviewPlan !== "boolean" || !reviewPlanAvailable)) || (settings.costLimitUsd !== undefined && (!Number.isFinite(settings.costLimitUsd) || settings.costLimitUsd < 1))) return { stop: "error", error: "Invalid goal setup settings; no goal started." };
-		// P4 installs the ledger and provider/child guards; never pretend an unenforced cap works.
-		if (settings.costLimitUsd !== undefined) return { stop: "error", error: "Goal USD soft-cap accounting is not available yet. Retry without a cap; capped work has not started." };
+		if (settings.costLimitUsd !== undefined && !goalModelPriced(this.backend.resolveModel(this.currentModel()))) return { stop: "error", error: "Model pricing is unknown. Retry without a goal cost cap or choose a priced model; no execution has started." };
 		this.pendingGoal = { objective: objective.trim(), settings, generation };
 		if (settings.reviewPlan) {
 			await this.selectPlanMode(true); sink({ kind: "settings_changed" });
@@ -1356,7 +1366,8 @@ class PiSession implements BackendSession {
 		this.pendingGoal = undefined;
 		if (!pending || !state || signal.aborted || state.setupGeneration !== pending.generation) return { stop: "end_turn" };
 		if (this.backend.planModeAvailable()) { await this.selectPlanMode(false); await this.syncPlanMode(this.pi!, sink); sink({ kind: "settings_changed" }); }
-		state.activate(pending.objective, pending.settings.approval === "brave");
+		if (pending.settings.costLimitUsd !== undefined && !goalModelPriced(this.backend.resolveModel(this.currentModel()))) return { stop: "error", error: "Model pricing is unknown. Retry without a goal cost cap or choose a priced model." };
+		state.activate(pending.objective, pending.settings.approval === "brave", pending.settings.costLimitUsd);
 		sink({ kind: "text", delta: "Goal started. USD limits are soft caps: in-flight requests may overshoot and external tool charges are excluded.\n\n", phase: "commentary" });
 		const result = await this.runPrompt({ text: pending.objective, images: [] }, sink, signal, ask, review);
 		if (signal.aborted || result.stop === "error" || result.stop === "cancelled") state.pause();
@@ -1489,6 +1500,8 @@ class PiSession implements BackendSession {
 		if (this.ecoActive() && !eco) log.warn(`session ${this.id}: Eco mode is on but ${fmt(ref)} has no Eco model; running without it`);
 		if (eco && this.goalState?.snapshot()?.status === "active") return { stop: "error", error: "Disable Eco mode before executing a goal." };
 		const piModel = eco ?? model;
+		const blocked = this.goalState?.costs?.toolBlock();
+		if (blocked) return { stop: "error", error: blocked.reason };
 		if (!this.pi) await this.prepareGoal();
 		if (!this.pi) {
 			// The form tool exists only when the client can show forms; it asks through the running turn's QuestionAsk.
@@ -1528,6 +1541,7 @@ class PiSession implements BackendSession {
 		this.onApproved = (id, name) => transcript.approved(id, name);
 		this.logMcpToolsOnce();
 		const subagents = new SubagentRelay({
+			costs: this.goalState?.available ? this.goalState.costs : undefined,
 			parentId: this.id,
 			cwd: this.cwd,
 			sink,
@@ -1585,6 +1599,7 @@ class PiSession implements BackendSession {
 			this.enterPhase("idle");
 			transcript.flush(); // an aborted or failed message still shows what it wrote
 			subagents.close(signal.aborted);
+			this.goalState?.costs?.refresh();
 			unsubscribe();
 			this.ask = undefined;
 			this.onApproved = undefined;
@@ -1653,10 +1668,11 @@ class PiSession implements BackendSession {
 		this.closed = true;
 		this.backend.log.info(`session ${this.id} closed`);
 		this.pendingGoal = undefined;
-		this.goalState?.dispose();
+		const costs = this.goalState?.costs;
+		this.goalState?.dispose(false); // Invalidate publication first; billing drains through supported aborts.
 		const pi = this.pi;
 		this.pi = undefined;
-		try { await pi?.abort(); } finally { pi?.dispose(); }
+		try { if (costs) await costs.close(); else await pi?.abort(); } finally { costs?.dispose(); pi?.dispose(); }
 	}
 }
 

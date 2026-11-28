@@ -16,6 +16,7 @@ import type { TurnSink } from "../core/ports.ts";
 import type { SubagentState } from "../core/types.ts";
 import type { PhaseSplitterOptions } from "./phases.ts";
 import { TranscriptStream } from "./transcript.ts";
+import type { GoalCostPolicy } from "./goal-cost-policy.ts";
 
 /** The plugin's tool that starts a subagent. */
 export const AGENT_TOOL = "Agent";
@@ -23,6 +24,8 @@ export const AGENT_TOOL = "Agent";
 /** Adopts child sessions created while a turn runs. */
 export interface ChildHost {
 	adopt(child: AgentSession): void;
+	/** Registration/checkpoint precedes session_start hooks and the first child request. */
+	bindSession?<T>(child: AgentSession, bind: () => Promise<T>): Promise<T>;
 }
 
 const scope = new AsyncLocalStorage<ChildHost>();
@@ -36,7 +39,8 @@ export function installChildSessionHook(): void {
 	const original = AgentSession.prototype.bindExtensions;
 	AgentSession.prototype.bindExtensions = async function (this: AgentSession, ...args: Parameters<AgentSession["bindExtensions"]>) {
 		const host = scope.getStore();
-		await original.apply(this, args);
+		if (host?.bindSession && !bridgeSessions.has(this)) await host.bindSession(this, () => original.apply(this, args));
+		else await original.apply(this, args);
 		if (host && !bridgeSessions.has(this)) host.adopt(this);
 	};
 }
@@ -55,6 +59,7 @@ export function withChildHost<T>(host: ChildHost, fn: () => Promise<T>): Promise
 export type ChildGate = (subagentId: string, call: { toolCallId: string; toolName: string; input: Record<string, unknown> }) => Promise<{ block: true; reason: string } | undefined>;
 
 export interface RelayOptions {
+	costs?: GoalCostPolicy;
 	parentId: string;
 	cwd: string;
 	sink: TurnSink;
@@ -107,6 +112,10 @@ export class SubagentRelay implements ChildHost {
 	/** The turn ended: children still open end with it. */
 	close(aborted: boolean): void {
 		for (const child of this.children) this.finish(child, aborted ? "cancelled" : "completed");
+	}
+
+	bindSession<T>(session: AgentSession, bind: () => Promise<T>): Promise<T> {
+		return this.options.costs ? this.options.costs.bindChild(session, bind) : bind();
 	}
 
 	adopt(session: AgentSession): void {
@@ -183,6 +192,7 @@ export class SubagentRelay implements ChildHost {
 		if (!child.announced) this.announce(child, "");
 		child.transcript.flush();
 		child.finished = true;
+		this.options.costs?.drain(child.session);
 		child.unsubscribe();
 		this.options.log.info(`session ${this.options.parentId}: subagent ${child.id} ${state}`);
 		this.options.sink({ kind: "subagent_finished", subagentId: child.id, state });

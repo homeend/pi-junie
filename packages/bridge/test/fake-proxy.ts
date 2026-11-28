@@ -22,6 +22,8 @@ export interface FakeProxyOptions {
 	listing?: (path: string, req: FakeRequest) => [number, unknown] | undefined;
 	/** What the fake Anthropic model answers: text, or a tool call. */
 	reply?: (req: FakeRequest) => string | FakeToolReply;
+	/** Explicit billing channels for USD-policy integration tests; defaults preserve existing fixtures. */
+	usage?: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } | ((req: FakeRequest) => { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number });
 	/** Cut this request's stream after an event with an empty `data:` line (as AIR's proxy once did). */
 	breakStream?: (req: FakeRequest) => boolean;
 }
@@ -43,14 +45,15 @@ export async function startFakeProxy(options: FakeProxyOptions = {}): Promise<{ 
 			}
 			if (!pathname.endsWith("/v1/messages") || !options.reply) return void res.writeHead(404).end();
 			const answer = options.reply(fr);
-			const start: [string, unknown] = ["message_start", { type: "message_start", message: { id: `msg_${requests.length}`, type: "message", role: "assistant", model: fr.body.model, content: [], stop_reason: null, usage: { input_tokens: 12, output_tokens: 0 } } }];
+			const usage = (typeof options.usage === "function" ? options.usage(fr) : options.usage) ?? { input_tokens: 12, output_tokens: 7 };
+			const start: [string, unknown] = ["message_start", { type: "message_start", message: { id: `msg_${requests.length}`, type: "message", role: "assistant", model: fr.body.model, content: [], stop_reason: null, usage: { ...usage, output_tokens: 0 } } }];
 			const body: [string, unknown][] =
 				typeof answer === "string"
 					? [
 							["content_block_start", { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }],
 							...answer.split(/(?<= )/).map((part): [string, unknown] => ["content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: part } }]),
 							["content_block_stop", { type: "content_block_stop", index: 0 }],
-							["message_delta", { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { input_tokens: 12, output_tokens: 7 } }],
+							["message_delta", { type: "message_delta", delta: { stop_reason: "end_turn" }, usage }],
 						]
 					: [
 							// optional text before the call (commentary)
@@ -70,7 +73,7 @@ export async function startFakeProxy(options: FakeProxyOptions = {}): Promise<{ 
 									["content_block_stop", { type: "content_block_stop", index }],
 								];
 							}),
-							["message_delta", { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { input_tokens: 12, output_tokens: 7 } }],
+							["message_delta", { type: "message_delta", delta: { stop_reason: "tool_use" }, usage }],
 						];
 			const events: [string, unknown][] = [start, ...body, ["message_stop", { type: "message_stop" }]];
 			res.writeHead(200, { "content-type": "text/event-stream" });
