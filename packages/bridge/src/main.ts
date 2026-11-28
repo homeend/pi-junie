@@ -144,6 +144,9 @@ const backend = await PiBackend.create({
 		...(process.env.PI_AIR_JUNIE_COST === "0" ? [] : [fileURLToPath(new URL("../../junie-cost", import.meta.url))]),
 		...(runDetailsStartup.packageDirectory ? [runDetailsStartup.packageDirectory] : []),
 	],
+	// Preflight only the maintained copy's public control API; native path loading is never used for goals.
+	goalPackageDirectory: process.env.PI_AIR_GOAL === "0" || process.env.PI_AIR_PLUGINS === "0"
+		? undefined : fileURLToPath(new URL("../../goal", import.meta.url)),
 	// Plugins installed with `pi install` (e.g. subagents) are found in the user's Pi agent dir; PI_AIR_PLUGINS=0 skips them.
 	piAgentDir: process.env.PI_AIR_PLUGINS === "0" ? undefined : getAgentDir(),
 	// New chats open with a welcome message (Pi version, subagents available or not); PI_AIR_WELCOME=0 turns it off.

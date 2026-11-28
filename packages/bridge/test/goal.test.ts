@@ -1,11 +1,12 @@
 // P1 wire-first oracles. These drive the real ACP driver, not a goal codec or a Pi runtime stand-in.
-// Local neutral test ports below are provisional until P2 adds the production contracts.
+// Uses the production neutral ports; presentation/routing is implemented in P3.
 // P1 observed every .fails case fail without that marker; P2/P3 must remove each marker as it is implemented.
 // Expected failures keep this test-only phase's workspace checks green; they are not feature acceptance.
 // No Junie clear exchange was recorded: the separate clear/error group is contract-derived.
 import { afterEach, describe, expect, it } from "vitest";
 import { AcpAgent } from "../src/acp/agent.ts";
-import type { BackendSession, SessionContext } from "../src/core/ports.ts";
+import type { BackendSession, GoalSetupAsk, SessionContext } from "../src/core/ports.ts";
+import type { GoalControl, GoalSetupResult, GoalSnapshot } from "../src/core/goal.ts";
 import type { PlanReview, PromptInput } from "../src/core/types.ts";
 import { FakeBackend, loadFixture, MemoryWire, type Fixture } from "./harness.ts";
 
@@ -19,48 +20,33 @@ const recordedStates = recorded.reference
 	.filter((m: Obj) => m.method === "session/update" && Object.hasOwn(m.params.update._meta ?? {}, "goal"))
 	.map((m: Obj) => m.params.update._meta);
 
-interface TestGoalSnapshot {
-	goalId: string;
-	objective: string;
-	status: "active" | "complete" | "paused" | "waiting" | "blocked";
-	createdAtMs: number;
-	updatedAtMs: number;
-	elapsedActiveSeconds: number;
-	llmTokensUsed: number;
-	llmTokenBudget?: number;
-	goalCostUsd: number;
-	costLimitUsd?: number;
-	policyState: "running";
-	generation: number;
-}
-
 // Deliberately different native tokens and USD: directly forwarding the runtime's token fields is wrong.
-function neutralSnapshot(index = 0): TestGoalSnapshot {
+function neutralSnapshot(index = 0): GoalSnapshot {
 	const state = recordedStates[index].goal;
 	return {
 		goalId: "test-goal-1", objective: state.objective, status: state.status,
 		createdAtMs: state.createdAt, updatedAtMs: state.updatedAt,
 		elapsedActiveSeconds: state.timeUsedSeconds, llmTokensUsed: 12345,
 		goalCostUsd: state.tokensUsed, costLimitUsd: state.tokenBudget,
-		policyState: "running", generation: 1,
+		policyState: "running", generation: 1, revision: 1,
 	};
 }
 
 /** Observable neutral fake: no ACP fields, JSON Schema, timers, provider calls or plugin internals. */
-class TestGoalControl {
+class TestGoalControl implements GoalControl {
 	readonly available = true;
-	readonly listeners = new Set<(snapshot: TestGoalSnapshot | undefined) => void>();
+	readonly listeners = new Set<(snapshot: GoalSnapshot | undefined) => void>();
 	readonly edits: string[] = [];
 	clears = 0;
 	failure?: Error;
-	private state?: TestGoalSnapshot;
-	constructor(state?: TestGoalSnapshot) { this.state = state; }
+	private state?: GoalSnapshot;
+	constructor(state?: GoalSnapshot) { this.state = state; }
 	snapshot() { return this.state; }
-	subscribe(listener: (snapshot: TestGoalSnapshot | undefined) => void) {
+	subscribe(listener: (snapshot: GoalSnapshot | undefined) => void) {
 		this.listeners.add(listener);
 		return () => this.listeners.delete(listener);
 	}
-	publish(state: TestGoalSnapshot | undefined) {
+	publish(state: GoalSnapshot | undefined) {
 		this.state = state;
 		for (const listener of this.listeners) listener(state);
 	}
@@ -68,7 +54,7 @@ class TestGoalControl {
 		this.edits.push(objective);
 		if (this.failure) throw this.failure;
 		if (!this.state) throw new Error("No saved goal");
-		this.publish({ ...this.state, objective, updatedAtMs: this.state.updatedAtMs + 1 });
+		this.publish({ ...this.state, objective, updatedAtMs: this.state.updatedAtMs + 1, revision: this.state.revision + 1 });
 	}
 	async clear() {
 		this.clears++;
@@ -77,24 +63,22 @@ class TestGoalControl {
 	}
 }
 
-type TestSetupResult = { action: "accept"; approval: "auto" | "brave"; costLimitUsd?: number; reviewPlan?: boolean } | { action: "decline" | "cancel" };
-type TestSetupAsk = (request: { reviewPlanAvailable: boolean }, signal: AbortSignal) => Promise<TestSetupResult>;
 type TestReviewAsk = (review: PlanReview & { goal: boolean }, signal: AbortSignal) => Promise<string>;
 
 /**
  * Only asks the driver for presentation services and exposes a neutral control port. The production Pi goal
  * orchestration, availability preflight and real copied factory are P2/P3 work, not implemented in this test.
- * P2 may adapt these local port spellings when introducing core types; keep the wire assertions unchanged.
+ * Wire assertions remain unchanged as the production adapter is added in later phases.
  */
 class GoalWireBackend extends FakeBackend {
 	readonly goal: TestGoalControl;
 	readonly inputs: PromptInput[] = [];
-	readonly setupResults: TestSetupResult[] = [];
+	readonly setupResults: GoalSetupResult[] = [];
 	readonly decisions: string[] = [];
 	executions = 0;
 	planningAvailable = true;
 	readonly enabled: boolean;
-	constructor(state?: TestGoalSnapshot, enabled = true) {
+	constructor(state?: GoalSnapshot, enabled = true) {
 		super();
 		this.enabled = enabled;
 		this.goal = new TestGoalControl(state);
@@ -108,7 +92,7 @@ class GoalWireBackend extends FakeBackend {
 		session.commands = async () => [...await commands(), { name: "goal", kind: "builtin", description: "Set a goal to keep pursuing.", hint: "describe the goal, or use 'clear'" }];
 		Object.assign(session, { goal: this.goal });
 		const ordinaryPrompt = session.prompt.bind(session);
-		session.prompt = async (input, sink, signal, ask, askUser, reviewPlan, setup?: TestSetupAsk) => {
+		session.prompt = async (input, sink, signal, ask, askUser, reviewPlan, setup?: GoalSetupAsk) => {
 			this.inputs.push(structuredClone(input));
 			if (input.command?.name !== "goal") return ordinaryPrompt(input, sink, signal, ask, askUser, reviewPlan);
 			if (!setup) return { stop: "error", error: "Goal setup service unavailable" };
@@ -134,7 +118,7 @@ afterEach(async () => {
 	for (const client of opened.splice(0)) await client.close();
 });
 
-async function connect(options: { state?: TestGoalSnapshot; enabled?: boolean; fixture?: string; planningAvailable?: boolean } = {}) {
+async function connect(options: { state?: GoalSnapshot; enabled?: boolean; fixture?: string; planningAvailable?: boolean } = {}) {
 	const fixture = loadFixture(options.fixture ?? fixtures[0]);
 	const backend = new GoalWireBackend(options.state, options.enabled);
 	backend.planningAvailable = options.planningAvailable ?? true;
@@ -229,7 +213,7 @@ describe("goal wire: recorded set/state and independent retraction", () => {
 			await expect.poll(() => client.metas().at(-1)?.goal?.objective, { timeout: 200, interval: 5 }).toBe(request.params.objective);
 		}
 		const after = client.backend.goal.snapshot()!;
-		expect(after).toEqual({ ...before, objective: "Example goal edit 1", updatedAtMs: before.updatedAtMs + 2 });
+		expect(after).toEqual({ ...before, objective: "Example goal edit 1", updatedAtMs: before.updatedAtMs + 2, revision: before.revision + 2 });
 		expect(client.backend.inputs).toEqual([]);
 		expect(client.backend.executions).toBe(0);
 		for (const meta of client.metas()) expect(meta.jetbrains.air.goal).toEqual(meta.goal);

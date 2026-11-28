@@ -18,7 +18,7 @@ import {
 	VERSION as PI_VERSION,
 } from "@earendil-works/pi-coding-agent";
 import { type Logger, silentLogger } from "../core/log.ts";
-import type { AgentBackend, BackendSession, PermissionAsk, PlanReviewAsk, QuestionAsk, SessionContext, TurnSink } from "../core/ports.ts";
+import type { AgentBackend, BackendSession, GoalSetupAsk, PermissionAsk, PlanReviewAsk, QuestionAsk, SessionContext, TurnSink } from "../core/ports.ts";
 import type { ApprovalMode, CommandInfo, HistoryItem, PlanUpdate, McpServerSpec, ModelChoice, ModelGroup, ModelMix, ModelRef, PromptInput, ProviderBinding, ProviderSlotState, SessionSummary, SteerResult, TurnResult } from "../core/types.ts";
 import type { JunieCredentials, JunieModelChoice } from "pi-junie-config/credentials";
 import { formatCredits, formatStatsNumber, reportedCost, sessionUsage, totalTokens } from "pi-junie-config/usage";
@@ -44,7 +44,8 @@ import { type MixCatalog, parseMixCatalog } from "./mixes.ts";
 import { isReadOnlyCommand } from "./safe-commands.ts";
 import { FETCH_CONTENT_TOOL, WEB_READ_TOOLS, withoutBackgroundFetch } from "./web-access.ts";
 import { AGENT_TOOL, installChildSessionHook, markBridgeSession, SubagentRelay, subagentModelsNote, withChildHost } from "./subagents.ts";
-import { bundledPlugin, type DetectedPlugin, detectPlugins, JUNIE_COST_PLUGIN, has, pluginTools, pluginWelcomeLines, SUBAGENT_TOOLS, SUBAGENTS_PLUGIN, TODO_PLUGIN, TODO_TOOLS } from "./plugins.ts";
+import { bundledPlugin, type DetectedPlugin, detectPlugins, genericBridgePlugins, GOAL_PLUGIN, GOAL_TOOLS, JUNIE_COST_PLUGIN, has, pluginDisabled, pluginTools, pluginWelcomeLines, SUBAGENT_TOOLS, SUBAGENTS_PLUGIN, TODO_PLUGIN, TODO_TOOLS } from "./plugins.ts";
+import { goalAdapterAvailability, type GoalRuntimeHost, type GoalRuntimeSupport, preflightGoalRuntime } from "./goal-runtime.ts";
 import { discoverModels, type ListedModel, listingIdMatches } from "./discovery.ts";
 
 function ideRouterNote(name: string): string {
@@ -81,6 +82,8 @@ export interface PiBackendOptions {
 	junie?: { credentials?: JunieCredentials; model?: JunieModelChoice; profiles?: JunieProfile[]; vendorBaseUrls?: Record<string, string> };
 	/** Plugins that ship with the bridge: package directories loaded into every session (e.g. packages/junie-cost). */
 	bundledPlugins?: string[];
+	/** Explicit trusted goal-copy path. Never loaded through generic plugin paths; omitted leaves goals off. */
+	goalPackageDirectory?: string;
 	/** Junie compatibility profile (see junie-compat.ts). */
 	junieCompat?: Partial<JunieCompatOptions>;
 	/** How long the start of a message is held back to tell commentary from the answer (see phases.ts). */
@@ -128,8 +131,10 @@ export class PiBackend implements AgentBackend {
 	private readonly runDetailsHost?: PiBackendOptions["runDetailsHost"];
 	private readonly runDetailsDeps?: Partial<RunDetailsDeps>;
 	private readonly stateDir: string;
+	private readonly goalSupport: GoalRuntimeSupport;
 
-	private constructor(runtime: ModelRuntime, stateDir: string, options: PiBackendOptions) {
+	private constructor(runtime: ModelRuntime, stateDir: string, options: PiBackendOptions, goalSupport: GoalRuntimeSupport) {
+		this.goalSupport = goalSupport;
 		this.runtime = runtime;
 		this.stateDir = stateDir;
 		this.store = new SessionStore(stateDir);
@@ -147,10 +152,10 @@ export class PiBackend implements AgentBackend {
 		this.trustProject = options.trustProject ?? true;
 		this.phaseHold = options.phaseHold;
 		this.junieCompat = { ...JUNIE_COMPAT_DEFAULTS, ...options.junieCompat };
-		this.plugins = [
+		this.plugins = genericBridgePlugins([
 			...(options.bundledPlugins ?? []).flatMap((dir) => bundledPlugin(dir, this.log) ?? []),
 			...(options.piAgentDir ? detectPlugins(options.piAgentDir, this.log) : []),
-		];
+		]);
 		if (this.plugins.some((p) => p.name === SUBAGENTS_PLUGIN)) {
 			installChildSessionHook();
 			// The plugin saves its children as ordinary Pi sessions in Pi's default session dir (its `rememberAgents`),
@@ -173,7 +178,19 @@ export class PiBackend implements AgentBackend {
 		const stateDir = resolve(options.stateDir ?? join(homedir(), ".pi", "pi-junie"));
 		// Isolated credentials/models: the user's own Pi logins are never loaded, so they can't reach the proxy.
 		const runtime = await ModelRuntime.create({ authPath: join(stateDir, "auth.json"), modelsPath: null, modelsStorePath: join(stateDir, "models-store.json") });
-		return new PiBackend(runtime, stateDir, options);
+		const goalSupport = await preflightGoalRuntime({
+			packageDirectory: options.goalPackageDirectory,
+			packageEnabled: !options.piAgentDir || !pluginDisabled(options.piAgentDir, GOAL_PLUGIN, options.logger),
+		});
+		return new PiBackend(runtime, stateDir, options, goalSupport);
+	}
+
+	/** Preflight facts are separate from completed adapter availability (never advertise an unimplemented path). */
+	goalRuntimeSupport(): GoalRuntimeSupport { return this.goalSupport; }
+
+	goalAvailable(): boolean {
+		// Setup, controls, observation and monetary policy are wired by the next implementation phases.
+		return goalAdapterAvailability(this.goalSupport, false).available;
 	}
 
 	identity() {
@@ -704,6 +721,7 @@ export class PiBackend implements AgentBackend {
 		gate: (pi: ExtensionAPI) => void,
 		context: SessionContext,
 		askUser?: (pi: ExtensionAPI) => void,
+		goalHost?: GoalRuntimeHost,
 	): Promise<AgentSession> {
 		const mcpServers = context.mcpServers ?? [];
 		const hasIde = mcpServers.some((s) => s.name === IDE_SERVER);
@@ -719,6 +737,7 @@ export class PiBackend implements AgentBackend {
 			createMcpExtension(),
 			...(routerAlias ? [junieExecuteToolAlias] : []),
 			...(askUser ? [askUser] : []),
+			...(goalHost ? [goalHost.extensionFactory] : []),
 			...(this.plugins.some((p) => p.name === SUBAGENTS_PLUGIN) ? [subagentModelsNote] : []),
 		]);
 		const contextFiles = resourceLoader.getAgentsFiles().agentsFiles.map((f) => f.path);
@@ -733,13 +752,22 @@ export class PiBackend implements AgentBackend {
 			thinkingLevel,
 			modelRuntime: this.runtime,
 			resourceLoader,
-			tools: [...BRIDGE_TOOLS, "mcp__*", ...(routerAlias ? [IDE_ROUTER_TOOL] : []), ...(askUser ? [ASK_USER_TOOL] : []), ...pluginTools(this.plugins)],
+			tools: [...BRIDGE_TOOLS, "mcp__*", ...(routerAlias ? [IDE_ROUTER_TOOL] : []), ...(askUser ? [ASK_USER_TOOL] : []), ...pluginTools(this.plugins), ...(goalHost ? GOAL_TOOLS : [])],
 			sessionManager: manager,
 			settingsManager,
 		});
 		markBridgeSession(session); // never adopted as a subagent of another session
 		// Emits session_start: Pi's MCP extension starts connecting the servers (prompts wait for direct tools).
 		await session.bindExtensions({});
+		if (goalHost) {
+			if (goalHost.available) session.setActiveToolsByName([...session.getActiveToolNames(), ...GOAL_TOOLS]);
+			else {
+				// A failed/partial factory must never leave callable native mutation tools behind.
+				session.setActiveToolsByName(session.getActiveToolNames().filter((name) => !GOAL_TOOLS.includes(name)));
+				goalHost.dispose();
+				this.log.warn(`session ${id}: goal controller unavailable; ordinary chat remains enabled`);
+			}
+		}
 		if (mcpServers.length) {
 			this.log.info(`session ${id}: MCP servers registered [${mcpServers.map((s) => s.name).join(", ")}]${hasIde ? ` IDE router as ${ideRouterName(this.junieCompat)}` : ""}`);
 		}
@@ -1224,7 +1252,7 @@ class PiSession implements BackendSession {
 	}
 
 	/** Runs a turn, tracking its phase so messages typed meanwhile (steer) know where to go. */
-	async prompt(input: PromptInput, sink: TurnSink, signal: AbortSignal, ask: PermissionAsk, askUser?: QuestionAsk, reviewPlan?: PlanReviewAsk): Promise<TurnResult> {
+	async prompt(input: PromptInput, sink: TurnSink, signal: AbortSignal, ask: PermissionAsk, askUser?: QuestionAsk, reviewPlan?: PlanReviewAsk, _setupGoal?: GoalSetupAsk): Promise<TurnResult> {
 		this.askUser = askUser;
 		this.phase = "dispatching";
 		this.dispatched = new Promise<void>((resolve) => (this.endDispatch = resolve));

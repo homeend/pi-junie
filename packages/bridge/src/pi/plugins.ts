@@ -34,19 +34,30 @@ export const JUNIE_COST_PLUGIN = "pi-junie-cost";
 /** Junie Cost's Eco planning tools; its planner keeps them inactive unless the session's model is an Eco model. */
 export const ECO_PLANNING_TOOLS = ["create_plan", "report_plan"];
 
+/** Goals are loaded only through the trusted copy's public factory, never by generic package discovery. */
+export const GOAL_PLUGIN = "pi-junie-goal";
+export const ORIGINAL_GOAL_PLUGIN = "pi-codex-goal";
+export const GOAL_TOOLS = ["get_goal", "create_goal", "update_goal"];
+
+/** Neither package may enter generic path loading, even via bundledPlugins in an embedding. */
+export function genericBridgePlugins(plugins: DetectedPlugin[]): DetectedPlugin[] {
+	return plugins.filter((p) => p.name !== GOAL_PLUGIN && p.name !== ORIGINAL_GOAL_PLUGIN);
+}
+
 const KNOWN_PLUGINS = [SUBAGENTS_PLUGIN, TODO_PLUGIN, PLAN_MODE_PLUGIN, WEB_ACCESS_PLUGIN];
 
 /** How the welcome message tells the user to install a plugin that is missing. */
 const INSTALL_HINT: Record<string, string> = {};
 
 /** Tools of the detected plugins that bridge sessions enable. */
-export function pluginTools(detected: DetectedPlugin[]): string[] {
+export function pluginTools(detected: DetectedPlugin[], options: { goalReady?: boolean } = {}): string[] {
 	return [
 		...(has(detected, SUBAGENTS_PLUGIN) ? SUBAGENT_TOOLS : []),
 		...(has(detected, TODO_PLUGIN) ? TODO_TOOLS : []),
 		...(has(detected, PLAN_MODE_PLUGIN) ? PLAN_MODE_TOOLS : []),
 		...(has(detected, WEB_ACCESS_PLUGIN) ? WEB_ACCESS_TOOLS : []),
 		...(has(detected, JUNIE_COST_PLUGIN) ? ECO_PLANNING_TOOLS : []),
+		...(options.goalReady && has(detected, GOAL_PLUGIN) ? GOAL_TOOLS : []),
 	];
 }
 
@@ -128,6 +139,11 @@ function readManifest(dir: string, log?: Logger): { name?: string; version?: str
 		log?.warn(`plugin at ${dir}: unreadable package.json (${(err as Error).message})`);
 		return undefined;
 	}
+}
+
+/** Respects Pi's named disabled-package setting even for a bundle loaded through an explicit factory. */
+export function pluginDisabled(piAgentDir: string, name: string, log?: Logger): boolean {
+	return settingsPackages(piAgentDir, log).off.has(name);
 }
 
 /**

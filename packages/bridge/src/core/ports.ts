@@ -3,7 +3,12 @@
 
 import type { AgentIdentity, ApprovalMode, CommandInfo, ModelGroup, ModelMix, ModelRef, HistoryItem, McpServerSpec, PermissionDecision, PermissionRequest, PlanDecision, PlanReview, PromptInput, ProviderBinding, ProviderSlotState, QuestionAnswers, QuestionForm, SessionSummary, SteerResult, TurnEvent, TurnResult } from "./types.ts";
 
+import type { GoalControl, GoalSetupRequest, GoalSetupResult } from "./goal.ts";
+
 export type TurnSink = (event: TurnEvent) => void;
+
+/** Typed goal settings through the client, separate from generic question forms. */
+export type GoalSetupAsk = (request: GoalSetupRequest, signal: AbortSignal) => Promise<GoalSetupResult>;
 
 /** What the client provides when it opens or reopens a session. */
 export interface SessionContext {
@@ -29,6 +34,8 @@ export type PermissionAsk = (request: PermissionRequest) => Promise<PermissionDe
 export interface BackendSession {
 	readonly id: string;
 	readonly cwd: string;
+	/** Absent when goal integration or this session's controller is unavailable. */
+	readonly goal?: GoalControl;
 	currentModel(): ModelRef | undefined;
 	selectModel(ref: ModelRef): Promise<void>;
 	/** Reasoning effort levels the current model supports, weakest first (empty: no reasoning control). */
@@ -56,7 +63,7 @@ export interface BackendSession {
 	/** Switches plan mode; takes effect at the next prompt when the agent is busy or not started yet. */
 	selectPlanMode(on: boolean): Promise<void>;
 	/** Runs one user turn. Streams events to `sink`; resolves when the turn has finished. */
-	prompt(input: PromptInput, sink: TurnSink, signal: AbortSignal, ask: PermissionAsk, askUser?: QuestionAsk, reviewPlan?: PlanReviewAsk): Promise<TurnResult>;
+	prompt(input: PromptInput, sink: TurnSink, signal: AbortSignal, ask: PermissionAsk, askUser?: QuestionAsk, reviewPlan?: PlanReviewAsk, setupGoal?: GoalSetupAsk): Promise<TurnResult>;
 	/** Adds a message to the running turn (the user typed while the agent works). Never starts a turn itself. */
 	steer(input: PromptInput): Promise<SteerResult>;
 	/** Commands for the client's command popup (built-ins and skills). */
@@ -68,6 +75,8 @@ export interface BackendSession {
 }
 
 export interface AgentBackend {
+	/** True only after trusted runtime/API preflight AND full bridge implementation are available. */
+	goalAvailable?(): boolean;
 	identity(): AgentIdentity;
 	providerSlots(): ProviderSlotState[];
 	bindProvider(binding: ProviderBinding): void;

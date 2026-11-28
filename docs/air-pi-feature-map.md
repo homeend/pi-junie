@@ -68,7 +68,11 @@ adapter outside that original count; it is not labelled Done until its AIR hand 
     explicitly skip and the guarded entry registers no goal tools/commands. Static `/create-goal` remains
     discoverable there and must not be used. The original and copy must never run together: Pi leaves both
     handlers alive despite tool-conflict diagnostics, risking duplicate work. See the [package README](../packages/goal/README.md).
-  - **AIR mapping pending**, not advertised/loaded by this package. The
+  - **AIR mapping pending**: the bridge now has neutral setup/control contracts, trusted-copy API preflight
+    and a per-session factory/observer host (offline-tested with the actual copy and fake proxy). Node <24,
+    `PI_AIR_GOAL=0`, `PI_AIR_PLUGINS=0` and named disabled-package settings fail closed; neither original nor
+    copy enters generic plugin-path loading. The incomplete adapter still advertises no goal descriptor/command
+    and starts no goal runtime in ordinary sessions. The
     [companion spec](../.ai/specs/2026-11-26-goal-setup-state-and-control.md) owns explicit loading/exclusion,
     feature switches, setup forms, permission policy, live state/control and USD accounting. No AIR hand test
     is available from the runtime alone; independent reviews and plain-Pi hand checks are separate gates.

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { AcpAgent } from "../src/acp/agent.ts";
 import type { JsonObject, Transport } from "../src/acp/jsonrpc.ts";
 import type { Logger } from "../src/core/log.ts";
-import type { AgentBackend, BackendSession, PermissionAsk, QuestionAsk, TurnSink } from "../src/core/ports.ts";
+import type { AgentBackend, BackendSession, GoalSetupAsk, PermissionAsk, PlanReviewAsk, QuestionAsk, TurnSink } from "../src/core/ports.ts";
 import type { ApprovalMode, HistoryItem, McpServerSpec, ModelGroup, ModelRef, PromptInput, ProviderBinding, ProviderSlotState, SessionSummary, TurnResult } from "../src/core/types.ts";
 
 export interface Fixture {
@@ -197,7 +197,7 @@ export class FakeBackend implements AgentBackend {
 				calls.push(`steer ${id}: ${text}${command ? ` [command ${command.name}: ${command.args}]` : ""}`);
 				return "injected";
 			},
-			prompt: async (input: PromptInput, sink: TurnSink, signal: AbortSignal, ask: PermissionAsk, askUser?: QuestionAsk): Promise<TurnResult> => {
+			prompt: async (input: PromptInput, sink: TurnSink, signal: AbortSignal, ask: PermissionAsk, askUser?: QuestionAsk, _reviewPlan?: PlanReviewAsk, _setupGoal?: GoalSetupAsk): Promise<TurnResult> => {
 				running = input.command?.name === "compact" ? "command" : "turn";
 				try {
 					if (input.text === "ask") {

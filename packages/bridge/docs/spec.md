@@ -476,6 +476,26 @@ layer boundaries. These offline checks do not establish AIR rendering, path copy
 results; the [AIR spec's hand check](../../../.ai/specs/2026-11-27-air-run-details-command.md#check-in-air) remains
 required before owner merge approval.
 
+### 3.5 Goal availability foundation (adapter not yet enabled)
+
+`core/goal.ts` defines optional session-lifetime goal observation/control and typed setup outcomes separately
+from question forms, with native LLM tokens and USD policy in distinct fields. Existing backends remain valid
+without these ports. `pi/goal-runtime.ts` preflights only the explicit maintained-copy package path/public API v1,
+without instantiating the runtime. Node <24, `PI_AIR_GOAL=0`, `PI_AIR_PLUGINS=0`, the copy disabled by name in Pi
+settings, missing files/import failure or an incompatible API fail closed before runtime import. Generic plugin
+paths exclude both `pi-junie-goal` and `pi-codex-goal` regardless of bundle/discovery source.
+
+The per-session factory host defaults continuation to denied, observes public controller revisions across prompts,
+and invalidates/detaches observers on disposal. A successfully ready explicit host can enable only `get_goal`,
+`create_goal` and `update_goal` (never `edit_goal`); a failed/unready factory leaves ordinary chat usable and goal
+tools inactive. `test/goal-runtime.test.ts` exercises the actual copy inside bridge-created Pi sessions with an
+offline fake proxy; these cases explicitly skip on Node <24. Availability/guard tests still run there.
+
+This is the P2 foundation, not completed AIR support: ordinary sessions do not yet instantiate a goal host,
+`goalAvailable()` remains false, and no descriptor, goal command, setup/control route or USD policy is advertised.
+Later phases of the [goal bridge spec](../../../.ai/specs/2026-11-26-goal-setup-state-and-control.md) own that wiring
+and the hand checks; no AIR interoperability is claimed here.
+
 ## 4. Testing: replay simulator
 
 - `scripts/extract-fixture.ts <acp-messages.jsonl> <name>` turns a recorded Junie session into
