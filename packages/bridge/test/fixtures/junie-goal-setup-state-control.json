@@ -1,0 +1,409 @@
+{
+  "name": "junie-goal-setup-state-control",
+  "source": "junie-goal-setup-state-control",
+  "client": [
+    {
+      "id": 1,
+      "method": "initialize",
+      "params": {
+        "protocolVersion": 1,
+        "clientCapabilities": {
+          "elicitation": {
+            "form": {},
+            "url": {}
+          },
+          "plan": {}
+        },
+        "clientInfo": {
+          "name": "air-plugin:idea",
+          "version": "262.8665.521-windows-x86_64:262.12573.58",
+          "title": "IntelliJ IDEA 2026.2.5.1"
+        }
+      },
+      "jsonrpc": "2.0"
+    },
+    {
+      "id": 10,
+      "method": "session/new",
+      "params": {
+        "cwd": "/work/project",
+        "mcpServers": []
+      },
+      "jsonrpc": "2.0"
+    },
+    {
+      "id": 18,
+      "method": "session/prompt",
+      "params": {
+        "sessionId": "session-1",
+        "prompt": [
+          {
+            "type": "text",
+            "text": "/goal Example goal"
+          }
+        ]
+      },
+      "jsonrpc": "2.0"
+    },
+    {
+      "id": 1,
+      "result": {
+        "action": "accept",
+        "content": {
+          "maxSessionCostUsd": 5,
+          "braveMode": "on",
+          "interactivePlan": true
+        }
+      },
+      "jsonrpc": "2.0"
+    },
+    {
+      "id": 2,
+      "result": {
+        "outcome": {
+          "outcome": "selected",
+          "optionId": "start-goal"
+        }
+      },
+      "jsonrpc": "2.0"
+    },
+    {
+      "id": 31,
+      "method": "_session/goal",
+      "params": {
+        "sessionId": "session-1",
+        "action": "set",
+        "objective": "Example goal"
+      },
+      "jsonrpc": "2.0"
+    },
+    {
+      "id": 34,
+      "method": "_session/goal",
+      "params": {
+        "sessionId": "session-1",
+        "action": "set",
+        "objective": "Example goal edit 1"
+      },
+      "jsonrpc": "2.0"
+    }
+  ],
+  "reference": [
+    {
+      "id": 1,
+      "result": {
+        "protocolVersion": 1,
+        "_meta": {
+          "goal": {
+            "version": 1,
+            "controlMethod": "_session/goal",
+            "actions": [
+              "set",
+              "clear"
+            ]
+          },
+          "jetbrains": {
+            "air": {
+              "goal": {
+                "version": 1,
+                "controlMethod": "_session/goal",
+                "actions": [
+                  "set",
+                  "clear"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "jsonrpc": "2.0"
+    },
+    {
+      "id": 10,
+      "result": {
+        "sessionId": "session-1"
+      },
+      "jsonrpc": "2.0"
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "sessionId": "session-1",
+        "update": {
+          "sessionUpdate": "available_commands_update",
+          "availableCommands": [
+            {
+              "name": "goal",
+              "description": "Set a goal to keep pursuing.",
+              "input": {
+                "type": "unstructured",
+                "hint": "describe the goal, or use 'close'"
+              },
+              "_meta": {
+                "commandAction": {
+                  "kind": "prefixPrompt",
+                  "presentation": "state"
+                },
+                "jetbrains": {
+                  "air": {
+                    "commandAction": {
+                      "kind": "prefixPrompt",
+                      "presentation": "state"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "jsonrpc": "2.0"
+    },
+    {
+      "id": 1,
+      "method": "elicitation/create",
+      "params": {
+        "sessionId": "session-1",
+        "mode": "form",
+        "requestedSchema": {
+          "type": "object",
+          "title": "Configure Goal Mode",
+          "properties": {
+            "maxSessionCostUsd": {
+              "type": "number",
+              "title": "Maximum session cost (USD)",
+              "description": "Optional spending limit; leave empty for no limit",
+              "minimum": 1,
+              "default": 50
+            },
+            "braveMode": {
+              "type": "string",
+              "title": "Brave Mode",
+              "description": "Required for Goal Mode",
+              "default": "auto",
+              "oneOf": [
+                {
+                  "const": "auto",
+                  "title": "Auto"
+                },
+                {
+                  "const": "on",
+                  "title": "Brave"
+                }
+              ]
+            },
+            "interactivePlan": {
+              "type": "boolean",
+              "title": "Interactive Plan",
+              "description": "Pause for plan review before starting the goal",
+              "default": true
+            }
+          },
+          "required": [
+            "braveMode",
+            "interactivePlan"
+          ]
+        },
+        "message": "Goal Mode is designed for working on very large projects. For instance, it can be used to port a product to an alternative technology. Goal work may run asynchronously for a long time."
+      },
+      "jsonrpc": "2.0"
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "sessionId": "session-1",
+        "update": {
+          "sessionUpdate": "plan_update",
+          "plan": {
+            "type": "markdown",
+            "id": "junie-design",
+            "content": "## Example plan\n\nPerform the example goal safely."
+          }
+        }
+      },
+      "jsonrpc": "2.0"
+    },
+    {
+      "id": 2,
+      "method": "session/request_permission",
+      "params": {
+        "sessionId": "session-1",
+        "toolCall": {
+          "toolCallId": "junie-plan-review:example",
+          "title": "Implement this plan?",
+          "kind": "other",
+          "status": "pending",
+          "rawInput": {
+            "plan": "## Example plan\n\nPerform the example goal safely.",
+            "planFilePath": "/work/project/.junie/plans/example.md"
+          }
+        },
+        "options": [
+          {
+            "optionId": "start-goal",
+            "name": "Confirm and start goal",
+            "kind": "allow_once"
+          },
+          {
+            "optionId": "revise",
+            "name": "Not yet — I'll revise it",
+            "kind": "reject_once"
+          },
+          {
+            "optionId": "stop",
+            "name": "Save the plan and stop",
+            "kind": "reject_once"
+          },
+          {
+            "optionId": "back-to-goal-setup",
+            "name": "Back to goal setup",
+            "kind": "reject_once"
+          }
+        ],
+        "_meta": {
+          "codex": {
+            "kind": "plan_review",
+            "planItemId": "junie-design"
+          }
+        }
+      },
+      "jsonrpc": "2.0"
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "sessionId": "session-1",
+        "update": {
+          "sessionUpdate": "session_info_update",
+          "_meta": {
+            "goal": {
+              "objective": "Example goal",
+              "status": "active",
+              "tokensUsed": 0,
+              "tokenBudget": 5,
+              "createdAt": 1795718263834,
+              "updatedAt": 1795718263862,
+              "timeUsedSeconds": 0,
+              "controlMethod": "_session/goal"
+            },
+            "jetbrains": {
+              "air": {
+                "goal": {
+                  "objective": "Example goal",
+                  "status": "active",
+                  "tokensUsed": 0,
+                  "tokenBudget": 5,
+                  "createdAt": 1795718263834,
+                  "updatedAt": 1795718263862,
+                  "timeUsedSeconds": 0,
+                  "controlMethod": "_session/goal"
+                }
+              }
+            }
+          }
+        }
+      },
+      "jsonrpc": "2.0"
+    },
+    {
+      "id": 31,
+      "result": {},
+      "jsonrpc": "2.0"
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "sessionId": "session-1",
+        "update": {
+          "sessionUpdate": "session_info_update",
+          "_meta": {
+            "goal": {
+              "objective": "Example goal",
+              "status": "active",
+              "tokensUsed": 1,
+              "tokenBudget": 5,
+              "createdAt": 1795718263834,
+              "updatedAt": 1795718604827,
+              "timeUsedSeconds": 340,
+              "controlMethod": "_session/goal"
+            },
+            "jetbrains": {
+              "air": {
+                "goal": {
+                  "objective": "Example goal",
+                  "status": "active",
+                  "tokensUsed": 1,
+                  "tokenBudget": 5,
+                  "createdAt": 1795718263834,
+                  "updatedAt": 1795718604827,
+                  "timeUsedSeconds": 340,
+                  "controlMethod": "_session/goal"
+                }
+              }
+            }
+          }
+        }
+      },
+      "jsonrpc": "2.0"
+    },
+    {
+      "id": 34,
+      "result": {},
+      "jsonrpc": "2.0"
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "sessionId": "session-1",
+        "update": {
+          "sessionUpdate": "session_info_update",
+          "_meta": {
+            "goal": {
+              "objective": "Example goal edit 1",
+              "status": "active",
+              "tokensUsed": 1,
+              "tokenBudget": 5,
+              "createdAt": 1795718263834,
+              "updatedAt": 1795718611202,
+              "timeUsedSeconds": 347,
+              "controlMethod": "_session/goal"
+            },
+            "jetbrains": {
+              "air": {
+                "goal": {
+                  "objective": "Example goal edit 1",
+                  "status": "active",
+                  "tokensUsed": 1,
+                  "tokenBudget": 5,
+                  "createdAt": 1795718263834,
+                  "updatedAt": 1795718611202,
+                  "timeUsedSeconds": 347,
+                  "controlMethod": "_session/goal"
+                }
+              }
+            }
+          }
+        }
+      },
+      "jsonrpc": "2.0"
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "sessionId": "session-1",
+        "update": {
+          "sessionUpdate": "session_info_update",
+          "_meta": {
+            "goal": null,
+            "jetbrains": {
+              "air": {
+                "goal": null
+              }
+            }
+          }
+        }
+      },
+      "jsonrpc": "2.0"
+    }
+  ]
+}
