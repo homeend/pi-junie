@@ -45,7 +45,8 @@
 > - Added reconstructed Vitest control/edit/lifecycle/package contracts and a fake
 >   Pi/context/provider/clock harness, unsupported-runtime skips and bootstrap tests.
 >   Delivery hook fields use workspace-compatible erasable TypeScript syntax.
-> - Updated this README, workspace layout/architecture docs and the feature map.
+> - Updated this README, workspace layout/architecture docs and the feature map;
+>   documents the separate bridge-owned AIR adapter without adding AIR/USD logic here.
 >
 > The pristine reference baseline is the first goal-package commit, titled
 > `chore(goal): preserve pi-codex-goal 0.7.8 reference baseline`. Native discovery
@@ -60,9 +61,12 @@
 Persistent goals and native automatic continuation for [Pi](https://github.com/earendil-works/pi),
 with a UI-independent, per-session control API. This is a maintained local copy of
 [pi-codex-goal](https://github.com/fitchmultz/pi-codex-goal), not an upstream release.
-It works in interactive and headless Pi on **Node >=24**. It does not activate Goal
-Mode in AIR: loading, setup forms, permissions, USD limits and live AIR state/control
-await [the companion bridge spec](../../.ai/specs/2026-11-26-goal-setup-state-and-control.md).
+It works in interactive and headless Pi on **Node >=24**. This package alone has
+no AIR setup/panel or USD policy. The bridge now explicitly hosts this public API
+for AIR v1 setup, scoped permissions, state/control and USD soft caps; see
+[the companion bridge spec](../../.ai/specs/2026-11-26-goal-setup-state-and-control.md).
+That mapping has offline coverage, but AIR/native hand checks remain separate gates.
+Native Pi rendering/token budgeting and ordinary transcripts are unchanged.
 
 ## Load in plain Pi
 
@@ -288,8 +292,9 @@ On Node 24+ all runtime contracts must run. On Node 22 they explicitly report
 unsupported-runtime skips; bootstrap/package tests and workspace typechecking
 still run. A real Node-22 workspace smoke and interactive/headless plain-Pi hand
 checks are separate validation gates, not satisfied by simulated-version tests.
-Owner hand checks and independent reviews are not claimed here. There is nothing
-to hand-test in AIR until the companion is implemented.
+Owner hand checks and independent reviews are not claimed here. The companion
+bridge now has offline-tested AIR setup/state/control and presentation; its AIR
+hand evidence (including explicit clear) is still required before completion.
 
 Before **every goal-runtime change**, the maintainer checks upstream manually.
 Compare the new source with the pristine first goal-package commit named above,

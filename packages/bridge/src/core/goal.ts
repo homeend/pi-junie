@@ -37,7 +37,7 @@ export interface GoalControl {
 	clear(): Promise<void>;
 }
 
-/** One projection for controls and (later) live/history row suppression. Hidden records still exist. */
+/** One panel-status projection for controls and live/history presentation. Hidden records still exist. */
 export function displayedGoalStatus(snapshot?: GoalSnapshot): "active" | "complete" | "limited" | undefined {
 	if (!snapshot) return undefined;
 	if (snapshot.policyState === "limited" || snapshot.status === "budgetLimited") return "limited";

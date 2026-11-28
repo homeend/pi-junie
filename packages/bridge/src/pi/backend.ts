@@ -49,6 +49,7 @@ import { goalAdapterAvailability, GoalRuntimeHost, type GoalRuntimeSupport, pref
 import { GoalSession } from "./goal-session.ts";
 import { GoalCostPolicy } from "./goal-cost-policy.ts";
 import { goalModelPriced } from "./goal-cost.ts";
+import { redundantGoalTool } from "./goal-presentation.ts";
 import { validGoalObjective, type GoalSetupResult } from "../core/goal.ts";
 import { discoverModels, type ListedModel, listingIdMatches } from "./discovery.ts";
 
@@ -1089,6 +1090,8 @@ class PiSession implements BackendSession {
 		if (!manager) return [];
 		const items: HistoryItem[] = [];
 		const toolItems = new Map<string, Extract<HistoryItem, { kind: "tool" }>>();
+		const redundantGoalItems = new Set<HistoryItem>();
+		const goalPanel = this.goal?.available ? this.goal.snapshot() : undefined;
 		const todoPlans = this.backend.todoPlans();
 		let plan: PlanUpdate | undefined; // the todo list as it was last
 		for (const entry of manager.getBranch()) {
@@ -1130,6 +1133,7 @@ class PiSession implements BackendSession {
 				if (!item) continue;
 				item.update.status = message.isError ? "failed" : "completed";
 				item.update.output = truncate(toolResultText({ content: message.content }), HISTORY_OUTPUT_MAX);
+				if (redundantGoalTool(item.update.name, message.isError === true, message, goalPanel)) redundantGoalItems.add(item);
 				if (item.update.presentsPlan && !message.isError) {
 					const reviewed = item.update.name === PLAN_COMPLETE_TOOL ? (item.update.input as { plan?: unknown } | undefined)?.plan : undefined;
 					if (typeof reviewed === "string" && reviewed.trim()) items.push({ kind: "plan", plan: { kind: "markdown", id: REVIEW_PLAN_ID, content: reviewed.trim() } });
@@ -1138,7 +1142,7 @@ class PiSession implements BackendSession {
 			}
 		}
 		if (plan?.kind === "items") items.push({ kind: "plan", plan });
-		return items;
+		return items.filter(item => !redundantGoalItems.has(item));
 	}
 
 	/** The first prompt names the chat (like pi-acp's fallback title); sent once, then kept with the session. */
@@ -1535,6 +1539,7 @@ class PiSession implements BackendSession {
 			needsApproval: (name, input) => !this.approvedUpfront(name, input),
 			launchesSubagent: (name) => name === AGENT_TOOL,
 			todoPlans: this.backend.todoPlans(),
+			...(this.goal?.available ? { goalPanel: () => this.goal?.available ? this.goal.snapshot() : undefined } : {}),
 			log: (line) => log.info(`session ${this.id}: ${line}`),
 		});
 		this.ask = ask;

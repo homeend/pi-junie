@@ -54,7 +54,8 @@ for now. `PI_AIR_JUNIE_COST=0` leaves it out.
 - Switches: `PI_AIR_TRUST_PROJECT=0` (no project skills), `PI_AIR_JUNIE_EXECUTE_TOOL=0` (IDE router keeps its
   MCP name instead of Junie's `execute_tool`; see `packages/bridge/src/pi/junie-compat.ts`), `PI_AIR_PLUGINS=0` (no plugins),
   `PI_AIR_WELCOME=0` (no welcome message), `PI_AIR_JUNIE_COST=0` (no Junie Cost),
-  `PI_AIR_RUN_DETAILS=0` (no bundled run-details integration or diagnostic command).
+  `PI_AIR_RUN_DETAILS=0` (no bundled run-details integration or diagnostic command),
+  `PI_AIR_GOAL=0` (no bundled goal runtime, descriptor or command; also off with `PI_AIR_PLUGINS=0`).
 - Junie's keys, set in the `env` of the `acp.json` entry or the environment: `JUNIE_API_KEY` adds a JetBrains AI
   model group; `JUNIE_ANTHROPIC_API_KEY` / `JUNIE_OPENAI_API_KEY` / `JUNIE_GOOGLE_API_KEY` give that vendor's models
   without AIR; `JUNIE_MODEL` / `JUNIE_EFFORT` pick new chats' model. Junie's custom model profiles (`~/.junie/models/*.json`)
@@ -69,6 +70,24 @@ for now. `PI_AIR_JUNIE_COST=0` leaves it out.
   response. **Full local paths are included: review before sharing.** `PI_AIR_RUN_DETAILS=0` removes the command
   from the list; disabled command text is not a diagnostic interface. Offline replay/backend tests cover this
   integration; attended AIR rendering/platform checks are still pending.
+- Goal Mode (bundled `pi-junie-goal`, no install, **Node 24+ and form elicitation required**):
+  `/goal <objective>` opens AIR's typed setup for an optional USD soft cap, temporary Brave override and,
+  when the plan plugin is available, read-only plan review. Start only after accepting setup and any plan review.
+  The panel shows active/limited/complete state; its pencil edits only the objective, preserving identity,
+  elapsed time and accounting, without adding a model turn. Editing limited state intentionally differs from
+  Junie and never resumes it. `/goal clear` is reserved, idempotent and works even when a paused/waiting/blocked
+  goal has no panel; clear stops future goal continuation, **not** already-running work. Stop/Cancel is separate.
+  Reopened/forked unfinished goals do not resume paid work or Brave; run `/goal clear`, then `/goal <objective>`.
+  The cap counts unrounded post-planning parent/managed-child/helper USD, not native LLM tokens. AIR's legacy
+  `tokensUsed`/`tokenBudget` goal fields display rounded credits (1 credit = 1 USD). It is a **soft cap**:
+  in-flight billing may overshoot; shell/MCP external charges are excluded. Finite caps require known pricing
+  and tracked usage; web plugin tools, untracked children and image/classifier helpers fail closed under a cap.
+  Disable Eco before starting a goal. Only successful redundant native goal rows with a functioning same-session
+  panel are hidden; errors, hidden-state reasons, children and non-panel/history fallback remain visible.
+  `PI_AIR_GOAL=0`, `PI_AIR_PLUGINS=0`, or disabling `pi-junie-goal` by name in `/plugins` takes effect on restart.
+  The bridge excludes the original `pi-codex-goal` from its plugin paths; never load the original alongside the
+  copy in plain Pi. ACP v2 goal support is not offered. Offline wire/actual-copy/fake-proxy tests cover the bridge;
+  independent reviews, AIR clear wire evidence and separate native interactive/headless hand checks remain gates.
 - Node binary: taken from `PATH`, otherwise the newest `~/.nvm` Node 24+. Override with `PI_AIR_NODE`.
 - Pi state for the bridge is kept apart from your `~/.pi/agent` (in `~/.pi/pi-junie/`), so your own Pi
   logins are never sent to AIR's proxy.
@@ -97,9 +116,10 @@ interactive and headless Pi on Node 24+, with native `/goal`, `/create-goal`, ex
 runtimes alive and can duplicate continuation. Load the copy only once; `scripts/dev.sh cli-test <worktree>`
 already includes it. Node 22 workspace checks remain supported, but runtime tests explicitly skip there and the
 entry warns without registering tools/commands. Static `/create-goal` discovery still appears on Node <24;
-do not use it until Node 24+. This package alone adds **nothing in AIR**: mapping awaits the companion spec
-`.ai/specs/2026-11-26-goal-setup-state-and-control.md`. Independent reviews and plain-Pi hand checks remain
-separate gates; no owner hand checks are claimed here.
+do not use it until Node 24+. The package alone has no AIR UI or USD policy: the bridge now supplies the guarded
+AIR v1 mapping described above and in `.ai/specs/2026-11-26-goal-setup-state-and-control.md`. Native Pi still uses
+its own rendering/token budgeting and ordinary transcript, never bridge USD policy entries. Independent reviews
+and AIR/plain-Pi hand checks remain separate gates; no owner hand checks are claimed here.
 
 ## Layout
 
@@ -119,7 +139,8 @@ packages/bridge/           pi-junie, the ACP bridge (package "pi-junie")
 packages/junie-cost/       Junie Cost, built-in plugin (copy of junie-pi's package, adapted here)
 packages/junie-config/     Junie Config, built-in plugin: Junie's settings, keys and model profiles applied to Pi
 packages/jetbrains-ai/     JetBrains AI provider (copy of junie-pi's package), used with JUNIE_API_KEY
-packages/goal/             pi-junie-goal, maintained pi-codex-goal copy: Node 24+ native runtime/control API; AIR mapping pending
+packages/goal/             pi-junie-goal, maintained pi-codex-goal copy: Node 24+ native runtime/control API;
+                           explicitly hosted by the AIR bridge (setup/panel/USD policy live in the bridge)
 packages/plugin-manager/   /plugins for Pi in the terminal: switch installed Pi packages on and off from inside Pi
 packages/run-details/      /run-details for interactive Pi; shared read-only diagnostics used by AIR's bridge command
 ```

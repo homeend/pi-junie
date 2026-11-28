@@ -195,9 +195,10 @@ group ids (`proxy:<slot>`), `_meta` shapes and stop reasons.
   model's Pi thinking levels, `off` left out, recommended `medium`; absent for models without reasoning) and
   `brave_mode`. Each change answers with the full option list.
 - **Commands:** after `session/new` / resume / load the driver sends `available_commands_update` with the
-  session's `CommandInfo`s: `new` (AIR `commandAction: openNewSession`), `plan` when available, `compact`
-  (free-text instructions), `stats` (aliases `usage`, `cost`, `credits`), `run-details` immediately after `stats`
-  when the bundled diagnostics integration is available, and every loaded skill as `$<skill>` with AIR's
+  session's `CommandInfo`s: `new` (AIR `commandAction: openNewSession`), `plan` when available, `goal` when its
+  guarded runtime is ready (§3.5), `compact` (free-text instructions), `stats` (aliases `usage`, `cost`, `credits`),
+  `run-details` immediately after `stats` when the bundled diagnostics integration is available, and every loaded
+  skill as `$<skill>` with AIR's
   `_meta.jetbrains.air {kind: "skill", skillPath}`. A prompt starting with `/name` or `$skill` (also `/skill:name`)
   is decoded into `PromptInput.command`; the bridge runs `/compact` as Pi compaction ("nothing to compact yet"
   for short chats), `/stats` as local usage text, `/run-details` as a read-only diagnostic report (§3.4), and skills
@@ -476,7 +477,7 @@ layer boundaries. These offline checks do not establish AIR rendering, path copy
 results; the [AIR spec's hand check](../../../.ai/specs/2026-11-27-air-run-details-command.md#check-in-air) remains
 required before owner merge approval.
 
-### 3.5 Goal setup/control and USD policy (presentation/hand checks pending)
+### 3.5 Goal setup/control, USD policy and presentation (hand checks pending)
 
 `core/goal.ts` defines optional session-lifetime goal observation/control and typed setup outcomes separately
 from question forms, with native LLM tokens and USD policy in distinct fields. Existing backends remain valid
@@ -491,8 +492,8 @@ and invalidates/detaches observers on disposal. A successfully ready explicit ho
 tools inactive. `test/goal-runtime.test.ts` exercises the actual copy inside bridge-created Pi sessions with an
 offline fake proxy; these cases explicitly skip on Node <24. Availability/guard tests still run there.
 
-P3 adds the ACP v1 typed setup codec, dual-key descriptor/snapshot/retraction encoder, out-of-queue serialized
-set/clear route and prefix command metadata. The wire tests use both sanitized Junie recordings; explicit clear
+`acp/goal.ts` provides the ACP v1 typed setup codec and dual-key descriptor/snapshot/retraction encoder;
+`acp/agent.ts` serializes out-of-queue set/clear mutations. The codec supplies prefix command metadata. The wire tests use both sanitized Junie recordings; explicit clear
 and errors remain labeled contract-derived. A reserved `/goal clear` runs before the ordinary busy check, cancels
 pending setup/review without aborting current tools, and remains reachable for hidden retained records. Only
 active/limited displayed goals accept objective-only edits. Older revisions, retired generations and callbacks
@@ -514,8 +515,13 @@ restored over a newer change. Goal mutation tools need no separate filesystem gr
 in hosted sessions: only the user starts/edits objectives. No edit_goal is exposed. Parent/child transcript sinks
 stay attached across native owned continuations, including an edited objective in the next scheduled provider input.
 
-P4 enables the final runtime-gated descriptor/command/control route and replaces the temporary zero-USD field
-with `GoalCostLedger`. Its version-1 `pi-junie-goal-policy` custom entries live only in the isolated bridge transcript:
+The runtime-gated descriptor/command/control route uses `GoalCostLedger` for monetary policy, never a native
+LLM-token conversion. AIR's legacy `tokensUsed`/`tokenBudget` fields are rounded nonnegative whole USD credits
+(1 credit = 1 USD); unlimited caps omit `tokenBudget`. Enforcement uses unrounded USD. `initialize` alone carries
+the v1 descriptor at `_meta.goal` and `_meta.jetbrains.air.goal`; snapshots/retractions carry identical dual-key
+state, not another descriptor or a new capability string. ACP v2 goals are not offered.
+
+Version-1 `pi-junie-goal-policy` custom entries live only in the isolated bridge transcript:
 public runtime API version, goal/generation, approved cap, accrued USD, hashed Pi source identities/checkpoints,
 entry cursors and one-to-one response/entry aliases, policy state/cause and update time. Reopening/forking restores
 only the selected branch's policy, retains final child charges and never starts paid work or restores Brave.
@@ -540,8 +546,26 @@ and image/classifier operations have no guaranteed bridge usage oracle and are r
 than treated as free; uncapped/native Pi behavior is unchanged. No copied-cost/provider package is modified.
 `test/goal-cost.test.ts` exercises the ledger plus the real runtime/fake proxy, actual Junie Cost helper, native
 compaction, parallel children/grandchildren, pricing/usage failures, async pre-dispatch race, edit/reopen/clear and
-no-post-latch-request oracles. P5 still owns conditional row suppression and final documentation. These offline
-checks are not an AIR or native hand check.
+no-post-latch-request oracles.
+
+`pi/goal-presentation.ts` defines one pure predicate for live `TranscriptStream` and selected-branch history.
+Only the hosted `get_goal`/`create_goal`/`update_goal` names are candidates. A result is redundant only when it
+succeeded, its structured details contain no error/hidden-state reason, and a functioning panel displays that
+same goal identity and objective. Active/complete results can be replaced; paused/waiting/blocked, native
+budget-limit diagnostics (not replaced by USD-credit counters), absent, malformed or diagnostic results cannot.
+Live candidate rows are held until completion; failure or an interrupted stream flushes the full retained row,
+never an orphan update. Other tools and native tool text are
+unchanged. Child streams never inherit a parent's goal projection. History applies the same predicate using the
+currently restored panel; paused-on-load, cleared, disabled or unsupported sessions show their native historical
+rows instead. Suppression never deletes or rewrites stored tool results. Goal command confirmations, setup/soft-cap
+disclosures and recovery text are ordinary messages and stay visible.
+
+`test/goal-projection.test.ts` covers successful replacement, failures, plugin-only statuses, stale identity/objective,
+interrupted calls, child relay and non-panel/unavailable fallback. Its wire cases use the actual copy and fake proxy,
+including load/clear and retained diagnostics, alongside `test/goal.test.ts`'s sanitized recorded setup/state tests.
+These offline checks are not an AIR or native hand check. Reviews, Node-22 baseline smoke and separate interactive/
+headless native checks remain gates. No explicit Junie clear exchange was recorded: clear/errors are contract-derived;
+the implemented pi-junie↔AIR request/acknowledgment/null exchange is still required before marking this spec implemented.
 
 ## 4. Testing: replay simulator
 
@@ -581,7 +605,9 @@ redacted, plus diagnostics. It is the source for debugging and for future fixtur
 6. Done since: tools and permissions, sessions (list, load, resume), effort, commands and skills, client MCP
    servers, steering, failures, phases, plugins (subagents, todo list, plan mode, web access), the ingrazzio slot
    with Junie Lite and the Default group.
-7. Next (not started): plan file links, plan-mode `defaultPlanTools`, goal mode, fork points, session archive / rename, session instructions, ACP v2 codec.
+7. Goal setup/state/control, USD soft caps and conditional presentation have offline coverage (§3.5); reviews and
+   attended AIR/native checks remain outstanding. Not marked implemented until the required hand evidence.
+8. Next (not started): plan file links, plan-mode `defaultPlanTools`, fork points, session archive / rename, session instructions, ACP v2 codec.
 
 ## 7. Out of scope for now
 

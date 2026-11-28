@@ -25,7 +25,7 @@ AIR.
 | Session archive / rename / delete | Bridge (file level); Pi core has names | Not yet; archive has no Pi equivalent |
 | Session fork | Pi core (`forkFrom`, branching) | Partly (whole conversation, into the project or an AIR worktree); fork point not yet |
 | Steering | Pi core (`steer`) | Done (AIR does not send it yet) |
-| Goal mode | **Copied Pi plugin**: `pi-junie-goal` (from `pi-codex-goal@0.7.8`) + pending bridge adapter | Runtime/control API available for interactive/headless Pi on Node 24+. AIR setup/state/control, scoped permissions and post-planning parent/child USD soft caps are offline-tested and enabled for the supported copy; conditional tool-row presentation is still pending (companion `.ai/specs/2026-11-26-goal-setup-state-and-control.md`). No AIR hand check claimed; reviews and native hand checks remain separate gates. |
+| Goal mode | **Copied Pi plugin**: `pi-junie-goal` (from `pi-codex-goal@0.7.8`) + bridge adapter | Node 24+ native Pi runtime/control API available; AIR v1 setup/state/control, scoped permissions, post-planning parent/child USD soft caps and conditional live/history presentation have offline coverage. AIR panel counters are rounded USD credits, not LLM tokens. Editing displayed limited state is an intentional Junie-parity divergence and never resumes it. Not yet Done: independent reviews, implemented AIR clear wire evidence and separate native interactive/headless hand checks remain gates (`.ai/specs/2026-11-26-goal-setup-state-and-control.md`). |
 | Plans / plan review / plan files | **Plugin**: todo list `@juicesharp/rpiv-todo`; plan mode `@narumitw/pi-plan-mode` | Todo list and plan mode + review done; plan files not yet |
 | Permission requests | Bridge (Pi has no permissions) | Done |
 | Brave mode (Safe / Auto / Brave) | Bridge (our gate); optional rules plugin `@gotgenes/pi-permission-system` | Done (Auto = rule-based read-only commands) |
@@ -68,23 +68,29 @@ adapter outside that original count; it is not labelled Done until its AIR hand 
     explicitly skip and the guarded entry registers no goal tools/commands. Static `/create-goal` remains
     discoverable there and must not be used. The original and copy must never run together: Pi leaves both
     handlers alive despite tool-conflict diagnostics, risking duplicate work. See the [package README](../packages/goal/README.md).
-  - **AIR mapping pending**: the bridge now has neutral setup/control contracts, trusted-copy API preflight
-    and a per-session factory/observer host (offline-tested with the actual copy and fake proxy). Node <24,
-    `PI_AIR_GOAL=0`, `PI_AIR_PLUGINS=0` and named disabled-package settings fail closed; neither original nor
-    copy enters generic plugin-path loading. P3 adds typed setup, serialized idle/busy controls, hidden-record
-    `/goal clear` recovery, native objective-preserving edits, scoped Brave, read-only plan review, live observation
-    and active-only elapsed timers. Actual-copy/fake-proxy tests cover planning, edits reaching the next owned
-    continuation without an extra request, clear retaining current tools, and safe load/fork. Editing a displayed
-    limited goal is an intentional Junie-parity divergence and never resumes it. The production
-    adapter now enables its runtime-gated descriptor/command/route after P4 installs a versioned selected-branch
-    USD ledger, authoritative helper/child accounting and pre-request/tool cap guards. The cap uses unrounded USD;
-    native token budgets remain unlimited. Managed child/grandchild final usage survives reopening. Unknown pricing,
-    missing usage and unsupported external child runtimes fail closed. Web plugin model paths and image/classifier
-    helpers are rejected under finite caps because their accounting cannot be guaranteed. P5 still owns conditional
-    row suppression and final docs. The
-    [companion spec](../.ai/specs/2026-11-26-goal-setup-state-and-control.md) owns explicit loading/exclusion,
-    feature switches, setup forms, permission policy, live state/control and USD accounting. No AIR hand test
-    is available from the runtime alone; independent reviews and plain-Pi hand checks are separate gates.
+  - **AIR v1 mapping offline-tested; not marked implemented until hand evidence**: neutral setup/control contracts,
+    trusted-copy API preflight and a per-session factory/observer host. Node <24, `PI_AIR_GOAL=0`,
+    `PI_AIR_PLUGINS=0` and the copy disabled by name fail closed. Neither original nor copy enters generic
+    plugin-path loading; only the trusted copy's public factory/API is hosted. No invented goal capability string
+    or ACP v2 goal support. Typed setup, serialized idle/busy controls, hidden-record `/goal clear` recovery,
+    objective-preserving edits, scoped Brave, read-only plan review, live observation and active-only elapsed
+    timers are covered by wire and actual-copy/fake-proxy tests. Edits reach the next owned continuation without
+    an extra request. Clear retains current work; load/fork never resumes paid work or restores Brave.
+    Editing a displayed limited goal is an intentional Junie-parity divergence and never resumes it.
+  - Bridge `GoalCostLedger` policy entries preserve a selected-branch post-planning baseline and parent/managed
+    child/grandchild/helper usage. The soft cap uses unrounded USD; AIR's legacy `tokensUsed`/`tokenBudget`
+    display rounded USD credits (1 credit = 1 USD), not native input/output tokens. Native AIR-created token
+    budgets remain unlimited. In-flight billing may overshoot; shell/MCP external charges are excluded. Unknown
+    prices/usage and unsupported external children fail closed. Web plugin tools and image/classifier helpers
+    are rejected under finite caps because their accounting cannot be guaranteed. Eco must be off.
+  - A shared pure predicate projects live/history goal tool rows: hide only successful redundant results with
+    the same goal identity/objective and a functioning panel. Pending calls are held until success is known;
+    errors/interrupted calls, paused/waiting/blocked reasons, child tools and non-panel/unavailable paths remain
+    visible. Cleared or paused-on-load goals fall back to their native historical rows; no transcript is erased.
+    Native CLI rendering/token budgeting remain unchanged; native Pi sessions have no bridge USD policy.
+    The [companion spec](../.ai/specs/2026-11-26-goal-setup-state-and-control.md) owns the AIR mapping. Junie explicit-clear evidence is absent; clear/errors are labeled contract-derived.
+    Independent reviews, implemented pi-junie↔AIR clear wire evidence, Node-22 baseline smoke and separate plain-Pi
+    interactive/headless hand checks remain validation gates; no attended AIR/native hand result is claimed.
 - **Plans** (AIR: `plan` session updates with entries/status, plan review via permission, plan file link):
   - Todo/plan entries: `@juicesharp/rpiv-todo` 2.15 (15.7k/wk), tool `todo` with
     `details.tasks: {id, subject, status: pending|in_progress|completed|deleted}[]`, almost 1:1 to ACP plan entries.

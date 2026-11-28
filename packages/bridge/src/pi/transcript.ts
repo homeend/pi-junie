@@ -3,6 +3,9 @@
 
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import type { TurnSink } from "../core/ports.ts";
+import type { GoalSnapshot } from "../core/goal.ts";
+import type { ToolUpdate } from "../core/types.ts";
+import { goalTool, redundantGoalTool } from "./goal-presentation.ts";
 import { PhaseSplitter, type PhaseSplitterOptions, signaturePhase } from "./phases.ts";
 import { PLAN_COMPLETE_TOOL } from "./plan-mode.ts";
 import { TODO_TOOL, todoPlan } from "./todo.ts";
@@ -17,6 +20,8 @@ export interface TranscriptOptions {
 	launchesSubagent?: (toolName: string) => boolean;
 	/** The todo plugin is loaded: its `todo` calls are the plan (see todo.ts). */
 	todoPlans?: boolean;
+	/** This session's functioning goal panel, never inherited by a child stream. */
+	goalPanel?: () => GoalSnapshot | undefined;
 	/** Diagnostics for tool starts and ends. */
 	log?: (line: string) => void;
 }
@@ -26,6 +31,8 @@ export class TranscriptStream {
 	private readonly phases: PhaseSplitter;
 	private readonly sink: TurnSink;
 	private readonly options: TranscriptOptions;
+	/** Hold only hosted goal rows until success is known; interrupted/failed calls are never lost. */
+	private readonly goalRows = new Map<string, ToolUpdate>();
 
 	constructor(sink: TurnSink, options: TranscriptOptions) {
 		this.sink = sink;
@@ -56,7 +63,7 @@ export class TranscriptStream {
 			this.tool(this.tools.progressed(event.toolCallId, event.toolName, event.partialResult));
 		} else if (event.type === "tool_execution_end") {
 			log?.(`tool ${event.toolName} ${event.toolCallId} ${event.isError ? "FAILED" : "done"}${event.durationMs !== undefined ? ` ${event.durationMs}ms` : ""}`);
-			this.tool(this.tools.finished(event.toolCallId, event.toolName, event.result, event.isError));
+			this.tool(this.tools.finished(event.toolCallId, event.toolName, event.result, event.isError), event.result);
 			if (this.options.todoPlans && event.toolName === TODO_TOOL && !event.isError) {
 				const plan = todoPlan((event.result as { details?: unknown } | undefined)?.details);
 				if (plan) this.sink({ kind: "plan", plan });
@@ -74,10 +81,21 @@ export class TranscriptStream {
 	/** Shows text still held back (an aborted or failed message still shows what it wrote). */
 	flush(): void {
 		this.phases.messageEnd();
+		for (const update of this.goalRows.values()) this.sink({ kind: "tool", update });
+		this.goalRows.clear();
 	}
 
-	private tool(update: ReturnType<ToolTracker["finished"]> | undefined): void {
+	private tool(update: ReturnType<ToolTracker["finished"]> | undefined, result?: unknown): void {
 		if (!update) return;
+		if (this.options.goalPanel && goalTool(update.name)) {
+			update = { ...this.goalRows.get(update.id), ...update };
+			if (update.status !== "completed" && update.status !== "failed") {
+				this.goalRows.set(update.id, update);
+				return;
+			}
+			this.goalRows.delete(update.id);
+			if (redundantGoalTool(update.name, update.status === "failed", result, this.options.goalPanel())) return;
+		}
 		if (this.options.launchesSubagent?.(update.name)) update.launchesSubagent = true;
 		if ((this.options.todoPlans && update.name === TODO_TOOL) || update.name === PLAN_COMPLETE_TOOL) update.presentsPlan = true;
 		this.sink({ kind: "tool", update });
