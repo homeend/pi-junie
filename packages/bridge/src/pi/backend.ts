@@ -19,7 +19,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { type Logger, silentLogger } from "../core/log.ts";
 import type { AgentBackend, BackendSession, GoalSetupAsk, PermissionAsk, PlanReviewAsk, QuestionAsk, SessionContext, TurnSink } from "../core/ports.ts";
-import type { ApprovalMode, CommandInfo, HistoryItem, PlanUpdate, McpServerSpec, ModelChoice, ModelGroup, ModelMix, ModelRef, PromptInput, ProviderBinding, ProviderSlotState, SessionSummary, SteerResult, TurnResult } from "../core/types.ts";
+import type { ApprovalMode, CommandInfo, HistoryItem, PlanDecision, PlanUpdate, McpServerSpec, ModelChoice, ModelGroup, ModelMix, ModelRef, PromptInput, ProviderBinding, ProviderSlotState, SessionSummary, SteerResult, TurnResult } from "../core/types.ts";
 import type { JunieCredentials, JunieModelChoice } from "pi-junie-config/credentials";
 import { formatCredits, formatStatsNumber, reportedCost, sessionUsage, totalTokens } from "pi-junie-config/usage";
 import { ECO_MODELS, ECO_PROVIDER, ecoRoute, IMPLEMENTATION_MODEL_IDS, registerEcoTarget } from "pi-junie-cost/router";
@@ -45,7 +45,9 @@ import { isReadOnlyCommand } from "./safe-commands.ts";
 import { FETCH_CONTENT_TOOL, WEB_READ_TOOLS, withoutBackgroundFetch } from "./web-access.ts";
 import { AGENT_TOOL, installChildSessionHook, markBridgeSession, SubagentRelay, subagentModelsNote, withChildHost } from "./subagents.ts";
 import { bundledPlugin, type DetectedPlugin, detectPlugins, genericBridgePlugins, GOAL_PLUGIN, GOAL_TOOLS, JUNIE_COST_PLUGIN, has, pluginDisabled, pluginTools, pluginWelcomeLines, SUBAGENT_TOOLS, SUBAGENTS_PLUGIN, TODO_PLUGIN, TODO_TOOLS } from "./plugins.ts";
-import { goalAdapterAvailability, type GoalRuntimeHost, type GoalRuntimeSupport, preflightGoalRuntime } from "./goal-runtime.ts";
+import { goalAdapterAvailability, GoalRuntimeHost, type GoalRuntimeSupport, preflightGoalRuntime } from "./goal-runtime.ts";
+import { GoalSession } from "./goal-session.ts";
+import { validGoalObjective, type GoalSetupResult } from "../core/goal.ts";
 import { discoverModels, type ListedModel, listingIdMatches } from "./discovery.ts";
 
 function ideRouterNote(name: string): string {
@@ -189,7 +191,7 @@ export class PiBackend implements AgentBackend {
 	goalRuntimeSupport(): GoalRuntimeSupport { return this.goalSupport; }
 
 	goalAvailable(): boolean {
-		// Setup, controls, observation and monetary policy are wired by the next implementation phases.
+		// P3 setup/control/observation is wired; P4 must install monetary policy before enabling AIR.
 		return goalAdapterAvailability(this.goalSupport, false).available;
 	}
 
@@ -582,7 +584,7 @@ export class PiBackend implements AgentBackend {
 		}
 		this.store.save(meta);
 		this.log.info(`session ${id} opened (cwd ${cwd}), default model ${fmt(this.defaultModel())}`);
-		return new PiSession(meta, this, context);
+		return this.prepareSession(meta, context);
 	}
 
 	async resumeSession(context: SessionContext & { sessionId: string }): Promise<{ session: BackendSession; restored: boolean } | undefined> {
@@ -597,11 +599,11 @@ export class PiBackend implements AgentBackend {
 			const fresh: SessionMeta = { id: sessionId, cwd, createdAt: now, updatedAt: now };
 			this.store.save(fresh);
 			this.log.warn(`session ${sessionId}: nothing saved under this id (created by an older build or deleted); continuing as an empty session`);
-			return { session: new PiSession(fresh, this, context), restored: false };
+			return { session: await this.prepareSession(fresh, context), restored: false };
 		}
 		if (meta.cwd !== cwd) this.log.info(`session ${sessionId}: resumed with cwd ${cwd} (saved ${meta.cwd})`);
 		this.log.info(`session ${sessionId} resumed (saved model ${fmt(meta.model)}, created ${meta.createdAt})`);
-		return { session: new PiSession({ ...meta, cwd }, this, context), restored: true };
+		return { session: await this.prepareSession({ ...meta, cwd }, context), restored: true };
 	}
 
 	async forkSession(context: SessionContext & { sessionId: string }): Promise<BackendSession | undefined> {
@@ -632,7 +634,13 @@ export class PiBackend implements AgentBackend {
 		const copied = this.store.forkTranscript(source, id, cwd);
 		this.store.save(meta);
 		this.log.info(`session ${id} forked from ${sourceId} (cwd ${cwd}${cwd === source.cwd ? "" : `, source cwd ${source.cwd}`}): ${copied ? "conversation copied" : "the source has no conversation yet"}`);
-		return new PiSession(meta, this, context);
+		return this.prepareSession(meta, context);
+	}
+
+	private async prepareSession(meta: SessionMeta, context: SessionContext): Promise<PiSession> {
+		const session = new PiSession(meta, this, context);
+		await session.prepareGoal();
+		return session;
 	}
 
 	listSessions({ cwd, limit }: { cwd?: string; limit: number }): SessionSummary[] {
@@ -856,6 +864,30 @@ class PiSession implements BackendSession {
 	private readonly meta: SessionMeta;
 	private model?: ModelRef;
 	private pi?: AgentSession;
+	private goalState?: GoalSession;
+	get goal(): GoalSession | undefined { return this.goalState; }
+	private pendingGoal?: { objective: string; settings: Extract<GoalSetupResult, { action: "accept" }>; generation: number };
+	private planningGoal = false;
+	private closed = false;
+
+	/** Eager readiness only for the optional trusted runtime; ordinary no-goal sessions stay lazy. */
+	async prepareGoal(): Promise<void> {
+		const support = this.backend.goalRuntimeSupport();
+		const model = this.backend.resolveModel(this.currentModel());
+		if (this.closed || this.pi || !support.available || !this.context.questionForms || !model) return;
+		const state = this.goalState!;
+		const host = state.host;
+		this.pi = await this.backend.createPiSession(this.id, this.cwd, model, this.thinkingLevel(), this.gate, this.context, askUserTool(() => this.askUser), host);
+		this.commandList = undefined; // A formerly unpriced/unready session may now have a controller.
+		if (host.available) {
+			try { state.restore(); }
+			catch {
+				state.dispose();
+				this.pi.setActiveToolsByName(this.pi.getActiveToolNames().filter(name => !GOAL_TOOLS.includes(name)));
+				this.backend.log.warn(`session ${this.id}: goal restoration failed; ordinary chat remains enabled`);
+			}
+		} else state.dispose();
+	}
 	/** Permission callback of the running turn (the Pi gate extension lives as long as the Pi session). */
 	private ask?: PermissionAsk;
 	/** Question form callback of the running turn (for ask_user). */
@@ -884,6 +916,11 @@ class PiSession implements BackendSession {
 		this.cwd = meta.cwd;
 		this.model = meta.model;
 		this.backend = backend;
+		const support = backend.goalRuntimeSupport();
+		if (context.questionForms && support.available) {
+			const host = new GoalRuntimeHost(support, { continuationAllowed: () => this.goalState?.continuationAllowed ?? false });
+			this.goalState = new GoalSession(host);
+		}
 	}
 
 	private persist(): void {
@@ -968,6 +1005,7 @@ class PiSession implements BackendSession {
 			...(this.backend.planModeAvailable()
 				? [{ name: PLAN_COMMAND, description: "Switch to plan mode with an optional task, or leave it with /plan off", hint: "describe what to plan, or use 'off'", kind: "plan_mode" } satisfies CommandInfo]
 				: []),
+			...(this.goal?.available ? [{ name: "goal", kind: "goal", description: "Set a goal to keep pursuing. Clear saved goals with /goal clear.", hint: "describe the goal, or use 'clear'" } satisfies CommandInfo] : []),
 			{ name: "compact", description: "Summarize the conversation so far to free up context", hint: "optional instructions for the summary", kind: "builtin" },
 			{ name: "stats", description: "Tokens and cost of this chat: per model and per prompt", kind: "builtin", aliases: ["usage", "cost", "credits"] },
 			...(this.backend.runDetailsAvailable() ? [{ name: "run-details", description: "Show process, session and logging details", kind: "builtin" } satisfies CommandInfo] : []),
@@ -1137,6 +1175,7 @@ class PiSession implements BackendSession {
 	}
 
 	async selectEcoMode(on: boolean): Promise<void> {
+		if (on && this.goal?.snapshot()?.status === "active") throw new Error("Disable the active goal before enabling Eco mode");
 		const ref = this.currentModel();
 		if (!ref) return;
 		this.backend.log.info(`session ${this.id}: Eco ${on ? "on" : "off"} for ${fmt(ref)}`);
@@ -1164,6 +1203,7 @@ class PiSession implements BackendSession {
 		const mix = this.backend.modelMixes().find((m) => m.id === id);
 		const model = mix && this.backend.resolveModel(mix.model);
 		if (!mix || !model) throw new Error(`Default level ${id} is not available`);
+		if (mix.eco && this.goal?.snapshot()?.status === "active") throw new Error("Disable the active goal before enabling Eco mode");
 		this.backend.log.info(`session ${this.id}: Default level ${this.meta.mix ?? "none"} -> ${id} (${fmt(mix.model)}${mix.effort ? ` effort ${mix.effort}` : ""})`);
 		this.model = mix.model;
 		this.meta.mix = id;
@@ -1198,7 +1238,7 @@ class PiSession implements BackendSession {
 	 * built-in read-only tools, web search, MCP tools the server marks read-only and tools allowed for this chat.
 	 */
 	private approvedUpfront(toolName: string, input: unknown): boolean {
-		const mode = this.approvalMode();
+		const mode = this.goalState?.braveOverride ? "brave" : this.approvalMode();
 		if (mode === "brave") return true;
 		if (mode === "auto" && toolName === "bash" && isReadOnlyCommand(String((input as { command?: unknown } | undefined)?.command ?? ""))) return true;
 		// Fetching (pages, PDFs, GitHub clones with the user's gh login) only reads; it asks in Safe mode.
@@ -1210,7 +1250,7 @@ class PiSession implements BackendSession {
 	private runsWithoutAsking(toolName: string): boolean {
 		// ask_user is itself a question to the user: no separate permission.
 		// The subagent tools only start or steer children, whose own tools pass this gate; the todo tool only edits its list.
-		return READ_ONLY_TOOLS.has(toolName) || toolName === ASK_USER_TOOL || SUBAGENT_TOOLS.includes(toolName) || TODO_TOOLS.includes(toolName) || PLAN_MODE_TOOLS.includes(toolName) || WEB_READ_TOOLS.includes(toolName) || this.alwaysAllowed.has(toolName) || this.toolInfo?.(toolName)?.annotations?.readOnlyHint === true;
+		return READ_ONLY_TOOLS.has(toolName) || toolName === ASK_USER_TOOL || SUBAGENT_TOOLS.includes(toolName) || TODO_TOOLS.includes(toolName) || PLAN_MODE_TOOLS.includes(toolName) || GOAL_TOOLS.includes(toolName) || WEB_READ_TOOLS.includes(toolName) || this.alwaysAllowed.has(toolName) || this.toolInfo?.(toolName)?.annotations?.readOnlyHint === true;
 	}
 
 	private readonly gate = (pi: ExtensionAPI) => {
@@ -1231,6 +1271,8 @@ class PiSession implements BackendSession {
 	private async permit(call: { toolCallId: string; toolName: string; input: Record<string, unknown> }, subagentId?: string): Promise<{ block: true; reason: string } | undefined> {
 		const log = this.backend.log;
 		withoutBackgroundFetch(call.toolName, call.input);
+		if (this.goalState && call.toolName === "create_goal") return { block: true, reason: "Only the user can start an AIR goal with /goal. Edit the objective with the panel pencil/control, or /goal clear first." };
+		if (this.planningGoal && !READ_ONLY_TOOLS.has(call.toolName) && !PLAN_MODE_TOOLS.includes(call.toolName) && this.toolInfo?.(call.toolName)?.annotations?.readOnlyHint !== true) return { block: true, reason: "Goal planning is read-only; start the goal at plan review before executing work." };
 		if (this.approvedUpfront(call.toolName, call.input)) return undefined;
 		if (!this.ask) return { block: true, reason: "No client to ask for permission." };
 		const decision = await this.ask({
@@ -1252,16 +1294,99 @@ class PiSession implements BackendSession {
 	}
 
 	/** Runs a turn, tracking its phase so messages typed meanwhile (steer) know where to go. */
-	async prompt(input: PromptInput, sink: TurnSink, signal: AbortSignal, ask: PermissionAsk, askUser?: QuestionAsk, reviewPlan?: PlanReviewAsk, _setupGoal?: GoalSetupAsk): Promise<TurnResult> {
+	async prompt(input: PromptInput, sink: TurnSink, signal: AbortSignal, ask: PermissionAsk, askUser?: QuestionAsk, reviewPlan?: PlanReviewAsk, setupGoal?: GoalSetupAsk): Promise<TurnResult> {
+		if (this.closed) return { stop: "error", error: "Session closed" };
+		// Hosted native commands must never slip through Pi's different CLI setup/resume path.
+		if (this.context.questionForms && this.backend.goalRuntimeSupport().available && !input.command) {
+			const invocation = /^\s*\/goal(?:\s+([\s\S]*))?$/.exec(input.text);
+			if (invocation) input = { ...input, command: { name: "goal", args: (invocation[1] ?? "").trim() } };
+		}
+		if (input.command?.name === "goal" && /^clear(?:\s|$)/.test(input.command.args.trim())) {
+			if (input.command.args.trim() !== "clear") return { stop: "error", error: "Usage: /goal clear (no extra arguments)" };
+			if (!this.goal) return { stop: "error", error: "Goal controller unavailable" };
+			await this.goal.clear(); this.pendingGoal = undefined;
+			sink({ kind: "text", delta: "Goal cleared. Work already running has not been stopped." });
+			return { stop: "end_turn" };
+		}
+		if (this.phase !== "idle") return { stop: "error", error: "A prompt is already running in this session" };
 		this.askUser = askUser;
 		this.phase = "dispatching";
 		this.dispatched = new Promise<void>((resolve) => (this.endDispatch = resolve));
 		try {
+			if (input.command?.name === "goal") return await this.startGoal(input.command.args, sink, signal, ask, reviewPlan, setupGoal);
+			if (this.pendingGoal && this.goal?.setupGeneration !== this.pendingGoal.generation) {
+				this.pendingGoal = undefined;
+				if (this.backend.planModeAvailable()) { await this.selectPlanMode(false); sink({ kind: "settings_changed" }); }
+			}
+			if (this.pendingGoal) return await this.planGoal(input, sink, signal, ask, reviewPlan, setupGoal);
 			return await this.runPrompt(input, sink, signal, ask, reviewPlan);
 		} finally {
 			this.askUser = undefined;
 			this.enterPhase("idle");
 		}
+	}
+
+	private async startGoal(objective: string, sink: TurnSink, signal: AbortSignal, ask: PermissionAsk, review?: PlanReviewAsk, setup?: GoalSetupAsk): Promise<TurnResult> {
+		if (!validGoalObjective(objective)) return { stop: "error", error: "Goal objective must be nonblank and at most 8,000 characters." };
+		await this.prepareGoal();
+		const state = this.goal;
+		if (!state?.available || !setup) return { stop: "error", error: "Goal controller/setup unavailable; choose an available model and restart the session." };
+		const existing = state.snapshot();
+		if (existing) return { stop: "error", error: existing.status === "active" || existing.status === "budgetLimited" || existing.status === "complete" ? "A goal is already saved. Edit it in the panel, or run /goal clear before starting another." : "A goal is already saved. Run /goal clear, then /goal <objective>." };
+		if (this.pendingGoal && this.pendingGoal.generation === state.setupGeneration) return { stop: "error", error: "Goal setup is already awaiting review. Continue revising, or run /goal clear before starting another." };
+		if (this.ecoActive()) return { stop: "error", error: "Disable Eco mode before starting a goal." };
+		const generation = state.setupGeneration;
+		this.enterPhase("command"); // Setup is not a steerable provider run.
+		const reviewPlanAvailable = this.backend.planModeAvailable() && !!review;
+		const settings = await setup({ reviewPlanAvailable }, AbortSignal.any([signal, state.setupSignal]));
+		if (settings.action !== "accept" || signal.aborted || this.closed || state.setupGeneration !== generation) return { stop: "end_turn" };
+		if ((settings.approval !== "auto" && settings.approval !== "brave") || (settings.reviewPlan !== undefined && (typeof settings.reviewPlan !== "boolean" || !reviewPlanAvailable)) || (settings.costLimitUsd !== undefined && (!Number.isFinite(settings.costLimitUsd) || settings.costLimitUsd < 1))) return { stop: "error", error: "Invalid goal setup settings; no goal started." };
+		// P4 installs the ledger and provider/child guards; never pretend an unenforced cap works.
+		if (settings.costLimitUsd !== undefined) return { stop: "error", error: "Goal USD soft-cap accounting is not available yet. Retry without a cap; capped work has not started." };
+		this.pendingGoal = { objective: objective.trim(), settings, generation };
+		if (settings.reviewPlan) {
+			await this.selectPlanMode(true); sink({ kind: "settings_changed" });
+			return this.planGoal({ text: objective.trim(), images: [] }, sink, signal, ask, review, setup);
+		}
+		return this.executeGoal(sink, signal, ask, review);
+	}
+
+	private async executeGoal(sink: TurnSink, signal: AbortSignal, ask: PermissionAsk, review?: PlanReviewAsk): Promise<TurnResult> {
+		const pending = this.pendingGoal; const state = this.goal;
+		this.pendingGoal = undefined;
+		if (!pending || !state || signal.aborted || state.setupGeneration !== pending.generation) return { stop: "end_turn" };
+		if (this.backend.planModeAvailable()) { await this.selectPlanMode(false); await this.syncPlanMode(this.pi!, sink); sink({ kind: "settings_changed" }); }
+		state.activate(pending.objective, pending.settings.approval === "brave");
+		sink({ kind: "text", delta: "Goal started. USD limits are soft caps: in-flight requests may overshoot and external tool charges are excluded.\n\n", phase: "commentary" });
+		const result = await this.runPrompt({ text: pending.objective, images: [] }, sink, signal, ask, review);
+		if (signal.aborted || result.stop === "error" || result.stop === "cancelled") state.pause();
+		return result;
+	}
+
+	private async planGoal(input: PromptInput, sink: TurnSink, signal: AbortSignal, ask: PermissionAsk, review?: PlanReviewAsk, setup?: GoalSetupAsk): Promise<TurnResult> {
+		let decision: PlanDecision = "revise";
+		const setupSignal = this.goalState!.setupSignal;
+		this.planningGoal = true;
+		let result: TurnResult;
+		try {
+			result = await this.runPrompt(input, sink, signal, ask, async (plan, s) => {
+				if (setupSignal.aborted) return "revise";
+				this.enterPhase("command"); // A pending goal review cannot accept ordinary steering.
+				decision = review ? await review({ ...plan, goal: true }, AbortSignal.any([s, setupSignal])) : "stop";
+				return "revise"; // Never let ordinary /plan implement start a second initial execution.
+			});
+		} finally { this.planningGoal = false; }
+		const pending = this.pendingGoal;
+		if (!pending || this.goal?.setupGeneration !== pending.generation || signal.aborted || result.stop === "error") {
+			this.pendingGoal = undefined; await this.selectPlanMode(false); return result;
+		}
+		const selected = decision as PlanDecision;
+		if (selected === "start-goal") return this.executeGoal(sink, signal, ask, review);
+		if (selected === "revise") return result;
+		this.pendingGoal = undefined;
+		await this.selectPlanMode(false); await this.syncPlanMode(this.pi!, sink); sink({ kind: "settings_changed" });
+		if (selected === "back-to-goal-setup") return this.startGoal(pending.objective, sink, signal, ask, review, setup);
+		return result;
 	}
 
 	private enterPhase(phase: PiSession["phase"]): void {
@@ -1362,7 +1487,9 @@ class PiSession implements BackendSession {
 		// Eco mode: the session runs on the model's Eco model, which routes each request (junie-cost's router).
 		const eco = this.ecoActive() ? this.backend.ecoModel(ref) : undefined;
 		if (this.ecoActive() && !eco) log.warn(`session ${this.id}: Eco mode is on but ${fmt(ref)} has no Eco model; running without it`);
+		if (eco && this.goalState?.snapshot()?.status === "active") return { stop: "error", error: "Disable Eco mode before executing a goal." };
 		const piModel = eco ?? model;
+		if (!this.pi) await this.prepareGoal();
 		if (!this.pi) {
 			// The form tool exists only when the client can show forms; it asks through the running turn's QuestionAsk.
 			const askUser = this.context.questionForms ? askUserTool(() => this.askUser) : undefined;
@@ -1446,7 +1573,9 @@ class PiSession implements BackendSession {
 		try {
 			await withChildHost(subagents, async () => {
 				await pi.prompt(text, { images, expandPromptTemplates: !!skillCommand });
+				await this.goalState?.drain(() => pi.waitForIdle());
 				await this.drainSteering(pi, signal);
+				await this.goalState?.drain(() => pi.waitForIdle());
 				if (this.backend.planModeAvailable()) await this.reviewNewPlan(pi, sink, signal, reviewPlan, planBefore, planSubmitted);
 			});
 		} catch (err) {
@@ -1520,9 +1649,14 @@ class PiSession implements BackendSession {
 	}
 
 	async close(): Promise<void> {
+		if (this.closed) return;
+		this.closed = true;
 		this.backend.log.info(`session ${this.id} closed`);
-		this.pi?.dispose();
+		this.pendingGoal = undefined;
+		this.goalState?.dispose();
+		const pi = this.pi;
 		this.pi = undefined;
+		try { await pi?.abort(); } finally { pi?.dispose(); }
 	}
 }
 

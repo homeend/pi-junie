@@ -114,7 +114,7 @@ export interface CommandInfo {
 	 * `new_session` is handled by the client itself; `skill` runs one of the session's skills; `plan_mode` switches
 	 * plan mode on (`/plan [task]`, `/plan off`), which clients may show as a toggle.
 	 */
-	kind: "builtin" | "skill" | "new_session" | "plan_mode";
+	kind: "builtin" | "skill" | "new_session" | "plan_mode" | "goal";
 	skillPath?: string;
 }
 
@@ -193,10 +193,12 @@ export type PlanUpdate =
 export interface PlanReview {
 	planId: string;
 	markdown: string;
+	/** Goal setup uses distinct review choices; ordinary Plan/Default stays unchanged. */
+	goal?: boolean;
 }
 
 /** The user's verdict on a plan: build it now, keep planning (their next message revises it), or leave plan mode. */
-export type PlanDecision = "implement" | "revise" | "stop";
+export type PlanDecision = "implement" | "revise" | "stop" | "start-goal" | "back-to-goal-setup";
 
 /**
  * A subagent: a child agent session the turn started, with its own transcript. `subagentId` is unique per process;

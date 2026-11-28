@@ -476,7 +476,7 @@ layer boundaries. These offline checks do not establish AIR rendering, path copy
 results; the [AIR spec's hand check](../../../.ai/specs/2026-11-27-air-run-details-command.md#check-in-air) remains
 required before owner merge approval.
 
-### 3.5 Goal availability foundation (adapter not yet enabled)
+### 3.5 Goal setup/control foundation (adapter not yet enabled)
 
 `core/goal.ts` defines optional session-lifetime goal observation/control and typed setup outcomes separately
 from question forms, with native LLM tokens and USD policy in distinct fields. Existing backends remain valid
@@ -491,10 +491,36 @@ and invalidates/detaches observers on disposal. A successfully ready explicit ho
 tools inactive. `test/goal-runtime.test.ts` exercises the actual copy inside bridge-created Pi sessions with an
 offline fake proxy; these cases explicitly skip on Node <24. Availability/guard tests still run there.
 
-This is the P2 foundation, not completed AIR support: ordinary sessions do not yet instantiate a goal host,
-`goalAvailable()` remains false, and no descriptor, goal command, setup/control route or USD policy is advertised.
-Later phases of the [goal bridge spec](../../../.ai/specs/2026-11-26-goal-setup-state-and-control.md) own that wiring
-and the hand checks; no AIR interoperability is claimed here.
+P3 adds the ACP v1 typed setup codec, dual-key descriptor/snapshot/retraction encoder, out-of-queue serialized
+set/clear route and prefix command metadata. The wire tests use both sanitized Junie recordings; explicit clear
+and errors remain labeled contract-derived. A reserved `/goal clear` runs before the ordinary busy check, cancels
+pending setup/review without aborting current tools, and remains reachable for hidden retained records. Only
+active/limited displayed goals accept objective-only edits. Older revisions, retired generations and callbacks
+from unloaded/replaced observations cannot restore a panel.
+
+For an explicitly configured supported runtime and form-capable client, the Pi session installs its host before
+startup recovery, observes it for the loaded session, and derives native lifecycle/token state via the public API.
+An active-only one-second timer publishes changed elapsed seconds without persisting samples. Reopen/fork denies
+continuation before reconstruction and removes Brave: active/waiting records are paused, already paused/blocked
+records remain retained with a paused bridge policy and `/goal clear` recovery explanation. Native public controls
+do not permit blocked→paused; the bridge does not rewrite native entries to fake that transition. Complete/native
+limited records keep their final lifecycle. Close invalidates observation/timers before awaiting abort/disposal.
+
+Accepted uncapped setup creates the runtime once (unlimited native tokens) and starts exactly one initial prompt.
+Optional read-only planning reuses the plan plugin with start-goal/revise/stop/back-to-goal-setup choices, without
+calling `/plan implement` as a second activation. Scoped Brave is in-memory only, shared with the existing child
+permission gate, and removed on clear/complete/pause/cancel/error; the persisted owner approval choice is never
+restored over a newer change. Goal mutation tools need no separate filesystem grant, but create_goal is blocked
+in hosted sessions: only the user starts/edits objectives. No edit_goal is exposed. Parent/child transcript sinks
+stay attached across native owned continuations, including an edited objective in the next scheduled provider input.
+
+This remains an intermediate foundation, not completed AIR support: `goalAvailable()` is deliberately false
+until P4 installs authoritative USD policy/ledger/provider/child guards, so the real driver advertises no goal
+descriptor/command/route. Direct typed capped setup fails before execution rather than accepting an unenforced
+cap; native tokens are never used as dollars. P3 tests explicitly override only that final availability gate for
+one real-copy/fake-proxy ACP integration; other lifecycle/plan/clock/permission tests run the actual copied runtime
+through the backend. P4 must replace the temporary zero-USD derivation/cap rejection and enable the final gate only
+when complete. P5 owns conditional row suppression and final documentation. No AIR or native hand check is claimed.
 
 ## 4. Testing: replay simulator
 

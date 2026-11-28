@@ -25,7 +25,7 @@ AIR.
 | Session archive / rename / delete | Bridge (file level); Pi core has names | Not yet; archive has no Pi equivalent |
 | Session fork | Pi core (`forkFrom`, branching) | Partly (whole conversation, into the project or an AIR worktree); fork point not yet |
 | Steering | Pi core (`steer`) | Done (AIR does not send it yet) |
-| Goal mode | **Copied Pi plugin**: `pi-junie-goal` (from `pi-codex-goal@0.7.8`) + pending bridge adapter | Runtime/control API available for interactive/headless Pi on Node 24+; AIR loading, setup/state/control, permissions and USD limits **not yet** (companion `.ai/specs/2026-11-26-goal-setup-state-and-control.md`). Reviews and plain-Pi hand checks remain separate gates. |
+| Goal mode | **Copied Pi plugin**: `pi-junie-goal` (from `pi-codex-goal@0.7.8`) + pending bridge adapter | Runtime/control API available for interactive/headless Pi on Node 24+. AIR setup/state/control and scoped permissions are offline-tested internally; production advertisement stays **off** until USD policy/child accounting and presentation are complete (companion `.ai/specs/2026-11-26-goal-setup-state-and-control.md`). No AIR hand check claimed; reviews and native hand checks remain separate gates. |
 | Plans / plan review / plan files | **Plugin**: todo list `@juicesharp/rpiv-todo`; plan mode `@narumitw/pi-plan-mode` | Todo list and plan mode + review done; plan files not yet |
 | Permission requests | Bridge (Pi has no permissions) | Done |
 | Brave mode (Safe / Auto / Brave) | Bridge (our gate); optional rules plugin `@gotgenes/pi-permission-system` | Done (Auto = rule-based read-only commands) |
@@ -71,8 +71,14 @@ adapter outside that original count; it is not labelled Done until its AIR hand 
   - **AIR mapping pending**: the bridge now has neutral setup/control contracts, trusted-copy API preflight
     and a per-session factory/observer host (offline-tested with the actual copy and fake proxy). Node <24,
     `PI_AIR_GOAL=0`, `PI_AIR_PLUGINS=0` and named disabled-package settings fail closed; neither original nor
-    copy enters generic plugin-path loading. The incomplete adapter still advertises no goal descriptor/command
-    and starts no goal runtime in ordinary sessions. The
+    copy enters generic plugin-path loading. P3 adds typed setup, serialized idle/busy controls, hidden-record
+    `/goal clear` recovery, native objective-preserving edits, scoped Brave, read-only plan review, live observation
+    and active-only elapsed timers. Actual-copy/fake-proxy tests cover planning, edits reaching the next owned
+    continuation without an extra request, clear retaining current tools, and safe load/fork. Editing a displayed
+    limited goal is an intentional Junie-parity divergence and never resumes it. The incomplete production adapter
+    still advertises no descriptor/command/route: P4 must install the USD ledger/cap/child guards, replace temporary
+    zero-USD derivation and fail-closed capped setup, then enable the final availability gate. P5 owns row
+    suppression and final docs. The
     [companion spec](../.ai/specs/2026-11-26-goal-setup-state-and-control.md) owns explicit loading/exclusion,
     feature switches, setup forms, permission policy, live state/control and USD accounting. No AIR hand test
     is available from the runtime alone; independent reviews and plain-Pi hand checks are separate gates.

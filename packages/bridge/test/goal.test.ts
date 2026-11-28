@@ -1,7 +1,5 @@
-// P1 wire-first oracles. These drive the real ACP driver, not a goal codec or a Pi runtime stand-in.
-// Uses the production neutral ports; presentation/routing is implemented in P3.
-// P1 observed every .fails case fail without that marker; P2/P3 must remove each marker as it is implemented.
-// Expected failures keep this test-only phase's workspace checks green; they are not feature acceptance.
+// Wire-first P1 oracles, now ordinary passing P3 tests of the real ACP driver.
+// The production runtime is covered separately in goal-runtime/goal-state tests.
 // No Junie clear exchange was recorded: the separate clear/error group is contract-derived.
 import { afterEach, describe, expect, it } from "vitest";
 import { AcpAgent } from "../src/acp/agent.ts";
@@ -89,7 +87,7 @@ class GoalWireBackend extends FakeBackend {
 		const session = await super.openSession(request);
 		if (!this.enabled) return session;
 		const commands = session.commands.bind(session);
-		session.commands = async () => [...await commands(), { name: "goal", kind: "builtin", description: "Set a goal to keep pursuing.", hint: "describe the goal, or use 'clear'" }];
+		session.commands = async () => [...await commands(), { name: "goal", kind: "goal", description: "Set a goal to keep pursuing.", hint: "describe the goal, or use 'clear'" }];
 		Object.assign(session, { goal: this.goal });
 		const ordinaryPrompt = session.prompt.bind(session);
 		session.prompt = async (input, sink, signal, ask, askUser, reviewPlan, setup?: GoalSetupAsk) => {
@@ -143,31 +141,30 @@ async function connect(options: { state?: GoalSnapshot; enabled?: boolean; fixtu
 	return { fixture, backend, wire, call, initialized, sessionId, prompt, control, metas, close };
 }
 
-// P1's first ordinary assertion failed because initialize had no descriptor. See p1-first-wire-failures.log
-// in the spec's ignored run folder. No production implementation is introduced in this phase.
+// P1's first assertion failed because initialize had no descriptor. P3 removed every expected-failure marker.
 describe("goal wire: recorded initialize/setup/plan/start", () => {
-	it.fails("advertises the recorded v1 descriptor in both initialize metadata locations", async () => {
+	it("advertises the recorded v1 descriptor in both initialize metadata locations", async () => {
 		const { initialized } = await connect();
 		expect(initialized.result._meta.goal).toEqual(descriptor);
 		expect(initialized.result._meta.jetbrains.air.goal).toEqual(descriptor);
 		expect(initialized.result._meta.jetbrains.air.capabilities).not.toContain("goal");
 	});
 
-	it.fails.each(fixtures)("sends the typed setup from %s rather than generic question_N fields", async (fixture) => {
+	it.each(fixtures)("sends the typed setup from %s rather than generic question_N fields", async (fixture) => {
 		const client = await connect({ fixture });
 		await client.prompt();
 		const setup = client.wire.notifications("elicitation/create")[0] as Obj | undefined;
 		expect(setup?.params).toEqual({ ...referenceRequest(client.fixture, "elicitation/create").params, sessionId: client.sessionId });
 	});
 
-	it.fails("returns typed neutral settings and strips the invocation prefix exactly once", async () => {
+	it("returns typed neutral settings and strips the invocation prefix exactly once", async () => {
 		const { backend, prompt } = await connect();
 		await prompt();
 		expect(backend.setupResults).toEqual([{ action: "accept", approval: "brave", costLimitUsd: 5, reviewPlan: true }]);
 		expect(backend.inputs[0].command).toEqual({ name: "goal", args: "Example goal" });
 	});
 
-	it.fails("omits interactivePlan and its requirement when plan review is unavailable (contract-derived variant)", async () => {
+	it("omits interactivePlan and its requirement when plan review is unavailable (contract-derived variant)", async () => {
 		const { backend, wire, prompt } = await connect({ planningAvailable: false });
 		wire.clientHandler = () => ({ action: "accept", content: { braveMode: "auto" } });
 		await prompt();
@@ -179,7 +176,7 @@ describe("goal wire: recorded initialize/setup/plan/start", () => {
 		expect(backend.setupResults).toEqual([{ action: "accept", approval: "auto" }]);
 	});
 
-	it.fails("publishes a plan and asks the four recorded goal-specific review choices before execution", async () => {
+	it("publishes a plan and asks the four recorded goal-specific review choices before execution", async () => {
 		const { backend, fixture, wire, sessionId, prompt } = await connect();
 		const executionsAtReview: number[] = [];
 		wire.clientHandler = (method) => {
@@ -199,12 +196,12 @@ describe("goal wire: recorded initialize/setup/plan/start", () => {
 });
 
 describe("goal wire: recorded set/state and independent retraction", () => {
-	it.fails("publishes an initial snapshot with dual aliases, epoch-ms times and credits, not LLM tokens", async () => {
+	it("publishes an initial snapshot with dual aliases, epoch-ms times and credits, not LLM tokens", async () => {
 		const { metas } = await connect({ state: neutralSnapshot(1) });
 		await expect.poll(() => metas().at(-1), { timeout: 200, interval: 5 }).toEqual(recordedStates[1]);
 	});
 
-	it.fails("acknowledges each recorded set by id and later publishes the edited objective without a prompt", async () => {
+	it("acknowledges each recorded set by id and later publishes the edited objective without a prompt", async () => {
 		const client = await connect({ state: neutralSnapshot(1) });
 		const before = client.backend.goal.snapshot()!;
 		for (const request of client.fixture.client.filter((m) => m.method === "_session/goal") as Obj[]) {
@@ -219,7 +216,7 @@ describe("goal wire: recorded set/state and independent retraction", () => {
 		for (const meta of client.metas()) expect(meta.jetbrains.air.goal).toEqual(meta.goal);
 	});
 
-	it.fails("publishes the recorded dual-key null shape on observer retraction, without claiming its cause was clear", async () => {
+	it("publishes the recorded dual-key null shape on observer retraction, without claiming its cause was clear", async () => {
 		const { backend, metas } = await connect({ state: neutralSnapshot() });
 		await expect.poll(() => metas().at(-1), { timeout: 200, interval: 5 }).toEqual(recordedStates[0]);
 		backend.goal.publish(undefined); // A neutral observed transition; NOT a fabricated Junie clear request.
@@ -230,8 +227,108 @@ describe("goal wire: recorded set/state and independent retraction", () => {
 // No recorded clear, failed control or absent/unloaded goal oracle exists. These assertions are derived from
 // docs/acp-air-communication.md, "Goal setup, state, and control", plus the approved bridge spec's refinements.
 // They are deliberately NOT appended to either recorded Junie fixture.
-describe("goal wire: contract-derived clear/idempotence/invalid parameters", () => {
-	it.fails("clear acknowledges with {} and retracts both metadata aliases", async () => {
+describe("goal wire: contract-derived races/setup/clear/invalid parameters", () => {
+	it("advertises the prefix metadata and documents reserved clear", async () => {
+		const { wire } = await connect();
+		await expect.poll(() => wire.updates("available_commands_update").length).toBeGreaterThan(0);
+		const goal = wire.updates("available_commands_update").flatMap((p: Obj) => p.update.availableCommands).find((c: Obj) => c.name === "goal");
+		expect(goal.input.hint).toContain("clear");
+		expect(goal._meta).toEqual({ commandAction: { kind: "prefixPrompt", presentation: "state" }, jetbrains: { air: { commandAction: { kind: "prefixPrompt", presentation: "state" } } } });
+	});
+
+	it.each([
+		{ action: "decline" }, { action: "cancel" },
+		{ action: "accept", content: { braveMode: true, interactivePlan: true } },
+		{ action: "accept", content: { braveMode: "on", interactivePlan: "true" } },
+		{ action: "accept", content: { braveMode: "auto", interactivePlan: false, maxSessionCostUsd: "5" } },
+		{ action: "accept", content: { braveMode: "auto", interactivePlan: false, maxSessionCostUsd: Infinity } },
+		{ action: "accept", content: { braveMode: "auto", interactivePlan: false, maxSessionCostUsd: 0.5 } },
+	])("does not execute after declined/cancelled/malformed setup %j", async response => {
+		const { wire, backend, prompt } = await connect();
+		wire.clientHandler = () => response;
+		await prompt();
+		expect(backend.executions).toBe(0);
+	});
+
+	it("reserved /goal clear bypasses the busy gate but extra arguments never become objectives", async () => {
+		const client = await connect({ state: neutralSnapshot() });
+		const running = client.call("session/prompt", { sessionId: client.sessionId, prompt: [{ type: "text", text: "slow work" }] });
+		await expect.poll(() => client.backend.inputs.length).toBe(1);
+		const clear = () => client.call("session/prompt", { sessionId: client.sessionId, prompt: [{ type: "text", text: " /goal clear  " }] });
+		expect((await clear()).result).toEqual({ stopReason: "end_turn" });
+		expect((await clear()).result).toEqual({ stopReason: "end_turn" });
+		expect((await client.call("_session/steering", { sessionId: client.sessionId, prompt: [{ type: "text", text: "/goal   clear" }] })).result).toEqual({ outcome: "injected" });
+		expect(client.backend.goal.snapshot()).toBeUndefined();
+		expect(client.backend.inputs).toHaveLength(1);
+		expect((await client.call("session/prompt", { sessionId: client.sessionId, prompt: [{ type: "text", text: "/goal clear extra" }] })).error.code).toBe(-32602);
+		client.backend.release();
+		expect((await running).result.stopReason).toBe("end_turn");
+	});
+
+	it("clear cancels pending setup without aborting or accepting a late form", async () => {
+		const client = await connect();
+		const send = client.wire.agentTransport.send;
+		let form: Obj | undefined;
+		client.wire.agentTransport.send = message => {
+			if (message.method === "elicitation/create") { form = message; client.wire.sent.push(message); return; }
+			send(message);
+		};
+		const running = client.prompt();
+		await expect.poll(() => form).toBeDefined();
+		expect((await client.call("session/prompt", { sessionId: client.sessionId, prompt: [{ type: "text", text: "ordinary message during setup" }] })).error.code).toBe(-32000);
+		expect((await client.control({ action: "clear" })).result).toEqual({});
+		expect((await running).result.stopReason).toBe("end_turn");
+		await client.wire.send({ jsonrpc: "2.0", id: form!.id, result: { action: "accept", content: { braveMode: "on", interactivePlan: false } } });
+		expect(client.backend.executions).toBe(0);
+		expect(client.backend.setupResults).toEqual([{ action: "cancel" }]);
+	});
+
+	it("serializes a delayed set before clear and rejects set after clear", async () => {
+		const { backend, control } = await connect({ state: neutralSnapshot() });
+		const original = backend.goal.editObjective.bind(backend.goal);
+		let release!: () => void;
+		backend.goal.editObjective = async objective => { await new Promise<void>(r => { release = r; }); await original(objective); };
+		const set = control({ action: "set", objective: "Ordered edit" });
+		await expect.poll(() => release).toBeDefined();
+		const clear = control({ action: "clear" });
+		expect(backend.goal.clears).toBe(0);
+		release();
+		expect((await set).result).toEqual({});
+		expect((await clear).result).toEqual({});
+		expect((await control({ action: "set", objective: "Too late" })).error.code).toBe(-32602);
+	});
+
+	it("drops older revisions, post-clear snapshots and queued callbacks after close", async () => {
+		const { backend, metas, control, close } = await connect({ state: neutralSnapshot() });
+		await expect.poll(() => metas().length).toBe(1);
+		const old = backend.goal.snapshot()!;
+		await control({ action: "set", objective: "Newest" });
+		backend.goal.publish(old);
+		expect(metas().at(-1).goal.objective).toBe("Newest");
+		await control({ action: "clear" });
+		backend.goal.publish(old);
+		expect(metas().at(-1).goal).toBeNull();
+		const listeners = [...backend.goal.listeners];
+		await close();
+		const count = metas().length;
+		for (const listener of listeners) listener({ ...old, generation: 999, revision: 999 });
+		expect(metas()).toHaveLength(count);
+		expect(backend.goal.listeners.size).toBe(0);
+	});
+
+	it.each([
+		{ status: "budgetLimited", policyState: "limited" },
+		{ status: "paused", policyState: "limited" },
+	] as const)("edits displayed limited state %j without resuming or replacing accounting", async limited => {
+		const state = { ...neutralSnapshot(1), ...limited };
+		const { backend, control } = await connect({ state });
+		expect((await control({ action: "set", objective: "User limited edit" })).result).toEqual({});
+		expect(backend.goal.snapshot()).toEqual({ ...state, objective: "User limited edit", updatedAtMs: state.updatedAtMs + 1, revision: state.revision + 1 });
+		expect(backend.inputs).toEqual([]);
+		expect(backend.executions).toBe(0);
+	});
+
+	it("clear acknowledges with {} and retracts both metadata aliases", async () => {
 		const { backend, control, metas } = await connect({ state: neutralSnapshot() });
 		expect((await control({ action: "clear" })).result).toEqual({});
 		await expect.poll(() => metas().at(-1), { timeout: 200, interval: 5 }).toEqual(recordedStates.at(-1));
@@ -240,39 +337,39 @@ describe("goal wire: contract-derived clear/idempotence/invalid parameters", () 
 		expect(backend.inputs).toEqual([]);
 	});
 
-	it.fails("repeated clear succeeds even when the supported loaded session has no goal", async () => {
+	it("repeated clear succeeds even when the supported loaded session has no goal", async () => {
 		const { backend, control } = await connect();
 		for (let n = 0; n < 2; n++) expect((await control({ action: "clear" })).result).toEqual({});
 		expect(backend.goal.clears).toBe(2);
 		expect(backend.inputs).toEqual([]);
 	});
 
-	it.fails.each(["paused", "waiting", "blocked"] as const)("clear remains reachable for a hidden %s record", async (status) => {
+	it.each(["paused", "waiting", "blocked"] as const)("clear remains reachable for a hidden %s record", async (status) => {
 		const { backend, control } = await connect({ state: { ...neutralSnapshot(), status } });
 		expect((await control({ action: "clear" })).result).toEqual({});
 		expect(backend.goal.snapshot()).toBeUndefined();
 	});
 
-	it.fails.each(["set", "clear"])("validates loaded session first for %s", async (action) => {
+	it.each(["set", "clear"])("validates loaded session first for %s", async (action) => {
 		const { control } = await connect();
 		const response = await control({ sessionId: "not-loaded", action, objective: "" });
 		expect(response.error).toMatchObject({ code: -32002, data: { type: "session_not_loaded" } });
 	});
 
-	it.fails("controls reject a previously closed session", async () => {
+	it("controls reject a previously closed session", async () => {
 		const { control, close } = await connect({ state: neutralSnapshot() });
 		await close();
 		expect((await control({ action: "clear" })).error).toMatchObject({ code: -32002, data: { type: "session_not_loaded" } });
 	});
 
-	it.fails.each([undefined, "pause", "resume", 1])("rejects unsupported action %s", async (action) => {
+	it.each([undefined, "pause", "resume", 1])("rejects unsupported action %s", async (action) => {
 		const { backend, control } = await connect({ state: neutralSnapshot() });
 		expect((await control({ action })).error?.code).toBe(-32602);
 		expect(backend.goal.edits).toEqual([]);
 		expect(backend.goal.clears).toBe(0);
 	});
 
-	it.fails.each([
+	it.each([
 		["missing", undefined], ["non-string", 42], ["empty", ""], ["blank", " \n "], ["too long", "x".repeat(8001)],
 	])("rejects a %s set objective", async (_label, objective) => {
 		const { backend, control } = await connect({ state: neutralSnapshot() });
@@ -280,13 +377,13 @@ describe("goal wire: contract-derived clear/idempotence/invalid parameters", () 
 		expect(backend.goal.edits).toEqual([]);
 	});
 
-	it.fails.each([undefined, "complete", "paused", "waiting", "blocked"] as const)("rejects set for an uneditable %s record", async (status) => {
+	it.each([undefined, "complete", "paused", "waiting", "blocked"] as const)("rejects set for an uneditable %s record", async (status) => {
 		const { backend, control } = await connect({ state: status ? { ...neutralSnapshot(), status } : undefined });
 		expect((await control({ action: "set", objective: "New objective" })).error?.code).toBe(-32602);
 		expect(backend.goal.edits).toEqual([]);
 	});
 
-	it.fails.each(["set", "clear"])("never acknowledges false success when the %s API fails", async (action) => {
+	it.each(["set", "clear"])("never acknowledges false success when the %s API fails", async (action) => {
 		const { backend, control } = await connect({ state: neutralSnapshot() });
 		backend.goal.failure = new Error("Goal controller unavailable");
 		const response = await control({ action, objective: "New objective" });

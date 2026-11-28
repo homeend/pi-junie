@@ -3,6 +3,8 @@
 import { randomUUID } from "node:crypto";
 
 import { resolveFeatures } from "../compat/features.ts";
+import { displayedGoalStatus, validGoalObjective, type GoalSetupRequest, type GoalSetupResult, type GoalSnapshot } from "../core/goal.ts";
+import { decodeGoalSetup, encodeGoalSetup, encodeGoalSnapshot, GOAL_DESCRIPTOR, GOAL_METHOD } from "./goal.ts";
 import { type Logger, silentLogger } from "../core/log.ts";
 import type { AgentBackend, BackendSession } from "../core/ports.ts";
 import type { ClientProfile, PermissionDecision, PermissionRequest, PlanDecision, PlanReview, PromptInput, QuestionAnswers, QuestionForm, SubagentEvent, TurnEvent, TurnResult } from "../core/types.ts";
@@ -61,6 +63,10 @@ const NATIVE_SUBAGENT_SESSIONS = "nativeSubagentSessions";
 
 interface SessionEntry {
 	backend: BackendSession;
+	goalUnsubscribe?: () => void;
+	goalSetup?: AbortController;
+	goalMutation?: Promise<void>;
+	goalObservation?: number;
 	turn?: AbortController;
 	/** Settles when the running turn has released the session. */
 	turnDone?: Promise<void>;
@@ -144,6 +150,8 @@ export class AcpAgent {
 				return this.setConfigOption(params);
 			case "session/prompt":
 				return this.prompt(params as unknown as SessionPromptParams);
+			case GOAL_METHOD:
+				return this.goalControl(params);
 			case STEERING_METHOD:
 				return this.steer(params as unknown as SessionPromptParams);
 			case "session/list":
@@ -187,7 +195,7 @@ export class AcpAgent {
 			},
 			authMethods: [],
 			agentInfo: { name: id.name, title: id.title, version: id.version },
-			_meta: { steering: { supported: true }, jetbrains: { air: { version: 1, capabilities: features.advertised } } },
+			_meta: { steering: { supported: true }, ...(this.goalsEnabled() ? { goal: GOAL_DESCRIPTOR } : {}), jetbrains: { air: { version: 1, capabilities: features.advertised, ...(this.goalsEnabled() ? { goal: GOAL_DESCRIPTOR } : {}) } } },
 		};
 	}
 
@@ -198,6 +206,7 @@ export class AcpAgent {
 		const backend = await this.backend.openSession(this.sessionContext(params, cwd));
 		this.sessions.set(backend.id, { backend, roots: [backend.cwd, ...decodeSkillRoots(params, backend.cwd)] });
 		this.publishCommands(backend);
+		this.observeGoal(backend);
 		this.sendWelcome(backend.id);
 		return { sessionId: backend.id, configOptions: this.configOptionsFor(backend) };
 	}
@@ -240,7 +249,7 @@ export class AcpAgent {
 		setTimeout(() => {
 			this.pushAuthStatus(session.id);
 			session.commands().then(
-				(commands) => this.sendUpdate(session.id, { sessionUpdate: "available_commands_update", availableCommands: encodeCommands(commands) }),
+				(commands) => { if (this.sessions.get(session.id)?.backend === session) this.sendUpdate(session.id, { sessionUpdate: "available_commands_update", availableCommands: encodeCommands(commands.filter(c => c.name !== "goal" || (this.goalsEnabled() && session.goal?.available))) }); },
 				(err: unknown) => this.log.warn(`session ${session.id}: command list failed: ${(err as Error).message}`),
 			);
 		});
@@ -257,11 +266,15 @@ export class AcpAgent {
 		const sessionId = String(params.sessionId);
 		const cwd = typeof params.cwd === "string" ? params.cwd : process.cwd();
 		await this.backend.modelsSettled(MODEL_DISCOVERY_WAIT_MS);
-		const existing = this.sessions.get(sessionId)?.backend;
+		const existingEntry = this.sessions.get(sessionId);
+		existingEntry?.goalUnsubscribe?.();
+		const existing = existingEntry?.backend;
 		const resumed = existing ? { session: existing, restored: true } : await this.backend.resumeSession({ sessionId, ...this.sessionContext(params, cwd) });
 		if (!resumed || !resumed.restored) throw new RpcError(-32002, `Session not found: ${sessionId}`);
 		const backend = resumed.session;
-		this.sessions.set(backend.id, { backend, roots: [backend.cwd, ...decodeSkillRoots(params, backend.cwd)] });
+		const roots = [backend.cwd, ...decodeSkillRoots(params, backend.cwd)];
+		if (existingEntry) existingEntry.roots = roots;
+		else this.sessions.set(backend.id, { backend, roots });
 		this.publishCommands(backend);
 		const history = backend.history();
 		for (const update of encodeHistory(history, { planUpdates: this.client?.planUpdates })) this.sendUpdate(sessionId, update);
@@ -271,6 +284,7 @@ export class AcpAgent {
 		if (this.client?.features.includes("loadReplayEnd")) {
 			this.sendUpdate(sessionId, { sessionUpdate: "session_info_update", _meta: { jetbrains: { air: { loadReplayEnd: true } } } });
 		}
+		this.observeGoal(backend);
 		this.log.info(`session/load ${sessionId}: replayed ${history.length} item(s)`);
 		return { configOptions: this.configOptionsFor(backend) };
 	}
@@ -291,6 +305,7 @@ export class AcpAgent {
 		if (!backend) throw new RpcError(-32002, `Session not found: ${sessionId}`);
 		this.sessions.set(backend.id, { backend, roots: [backend.cwd, ...decodeSkillRoots(params, backend.cwd)] });
 		this.publishCommands(backend);
+		this.observeGoal(backend);
 		return { sessionId: backend.id, configOptions: this.configOptionsFor(backend) };
 	}
 
@@ -309,6 +324,7 @@ export class AcpAgent {
 		const backend = resumed.session;
 		this.sessions.set(backend.id, { backend, roots: [backend.cwd, ...decodeSkillRoots(params, backend.cwd)] });
 		this.publishCommands(backend);
+		this.observeGoal(backend);
 		if (!resumed.restored) {
 			// After the response, tell the user the model will not see the earlier messages.
 			setTimeout(() =>
@@ -351,9 +367,12 @@ export class AcpAgent {
 
 	private async prompt(params: SessionPromptParams): Promise<unknown> {
 		const entry = this.requireSession(params.sessionId);
+		const input = decodePrompt(params.prompt);
+		const clear = this.commandGoalClear(params.sessionId, entry, input);
+		if (clear) { await clear; return encodePromptResult({ stop: "end_turn" }); }
 		if (entry.turn) throw new RpcError(-32000, "A prompt is already running in this session");
 		const reportId = decodeFileChangeReportRequest((params as SessionPromptParams & { _meta?: unknown })._meta);
-		return encodePromptResult(await this.runTurn(params.sessionId, entry, decodePrompt(params.prompt), reportId));
+		return encodePromptResult(await this.runTurn(params.sessionId, entry, input, reportId));
 	}
 
 	/**
@@ -365,6 +384,8 @@ export class AcpAgent {
 		const sessionId = String(params.sessionId);
 		const entry = this.requireSession(sessionId);
 		const input = decodePrompt(params.prompt);
+		const clear = this.commandGoalClear(sessionId, entry, input);
+		if (clear) { await clear; return { outcome: "injected" }; }
 		while (entry.turn) {
 			const command = decodeCommand(input.text, await entry.backend.commands());
 			if (command) input.command = command;
@@ -406,6 +427,7 @@ export class AcpAgent {
 				const result = await entry.backend.prompt(
 					input,
 					(event) => {
+						if (this.sessions.get(sessionId) !== entry) return;
 						if (event.kind === "tool" && event.update.status === "completed" && event.update.diff) changedPaths.push(event.update.diff.path);
 						// Native subagent sessions replace the launching tool's row (like Junie).
 						if (event.kind === "tool" && event.update.launchesSubagent && this.nativeSubagents()) return;
@@ -432,6 +454,7 @@ export class AcpAgent {
 					},
 					(form, signal) => this.askQuestions(sessionId, form, signal),
 					(review, signal) => this.reviewPlan(sessionId, review, knownTools, signal),
+					(request, signal) => this.setupGoal(sessionId, entry, request, signal),
 				);
 				if (result.stop === "error") this.reportFailure(sessionId, entry, result);
 				// AIR asked for this turn's changed files: answer before the prompt's response (like Junie).
@@ -547,7 +570,7 @@ export class AcpAgent {
 			this.peer.request<{ outcome?: { outcome?: string; optionId?: string } }>("session/request_permission", encodePlanReview(sessionId, toolCallId, review)),
 			new Promise<undefined>((r) => signal.addEventListener("abort", () => r(undefined), { once: true })),
 		]);
-		const decision = decodePlanDecision(response);
+		const decision = decodePlanDecision(response, review.goal);
 		this.log.info(`plan review ${toolCallId} -> ${decision} after ${Date.now() - started}ms`);
 		this.sendUpdate(sessionId, encodePlanReviewDone(toolCallId, decision));
 		return decision;
@@ -569,11 +592,106 @@ export class AcpAgent {
 	private async closeSession(sessionId: string): Promise<unknown> {
 		const entry = this.sessions.get(sessionId);
 		if (entry) {
+			this.sessions.delete(sessionId); // Invalidate queued publications before asynchronous cleanup.
+			entry.goalUnsubscribe?.();
+			entry.goalSetup?.abort();
 			entry.turn?.abort();
 			await entry.backend.close();
-			this.sessions.delete(sessionId);
 		}
 		return {};
+	}
+
+	private goalsEnabled(): boolean {
+		return this.client?.questionForms === true && this.backend.goalAvailable?.() === true;
+	}
+
+	private async goalControl(params: JsonObject): Promise<unknown> {
+		if (!this.goalsEnabled()) throw RpcError.methodNotFound(GOAL_METHOD);
+		const entry = this.sessions.get(String(params.sessionId));
+		if (!entry) throw new RpcError(-32002, `Session not found: ${String(params.sessionId)}`, { type: "session_not_loaded" });
+		const goal = entry.backend.goal;
+		if (!goal?.available) throw RpcError.invalidParams("Goal controller unavailable in this session");
+		if (params.action === "clear") await this.clearGoal(entry);
+		else if (params.action === "set") {
+			if (!validGoalObjective(params.objective)) throw RpcError.invalidParams("Goal objective must be nonblank and at most 8,000 characters");
+			const objective = params.objective.trim();
+			await this.mutateGoal(entry, async () => {
+				const status = displayedGoalStatus(goal.snapshot());
+				if (status !== "active" && status !== "limited") throw RpcError.invalidParams("There is no editable displayed goal");
+				await goal.editObjective(objective);
+			});
+		} else throw RpcError.invalidParams("Unsupported goal action");
+		return {};
+	}
+
+	/** AIR may deliver a typed command through prompt or steering while busy; both reach the same control. */
+	private commandGoalClear(sessionId: string, entry: SessionEntry, input: PromptInput): Promise<void> | undefined {
+		if (!this.goalsEnabled() || !entry.backend.goal?.available || !/^\s*\/goal\s+clear(?:\s|$)/.test(input.text)) return undefined;
+		if (!/^\s*\/goal\s+clear\s*$/.test(input.text)) throw RpcError.invalidParams("Usage: /goal clear (no extra arguments)");
+		return this.clearGoal(entry).then(() => {
+			if (this.sessions.get(sessionId) === entry) this.sendUpdate(sessionId, standaloneMessage("Goal cleared. Work already running has not been stopped."));
+		});
+	}
+
+	private async clearGoal(entry: SessionEntry): Promise<void> {
+		entry.goalSetup?.abort();
+		await this.mutateGoal(entry, () => entry.backend.goal!.clear());
+	}
+
+	private mutateGoal(entry: SessionEntry, operation: () => Promise<void>): Promise<void> {
+		const mutation = (entry.goalMutation ?? Promise.resolve()).then(() => {
+			if (this.sessions.get(entry.backend.id) !== entry) throw new RpcError(-32002, "Session is not loaded", { type: "session_not_loaded" });
+			return operation();
+		});
+		entry.goalMutation = mutation.catch(() => {});
+		return mutation;
+	}
+
+	/** One loaded-session subscription; initial state follows historical replay, never precedes it. */
+	private observeGoal(backend: BackendSession): void {
+		const entry = this.sessions.get(backend.id)!;
+		entry.goalUnsubscribe?.();
+		const observation = entry.goalObservation = (entry.goalObservation ?? 0) + 1;
+		if (!this.goalsEnabled() || !backend.goal) return;
+		let generation = -1, revision = -1, retired = -1;
+		let last = "", diagnostic = "";
+		const publish = (snapshot?: GoalSnapshot) => {
+			if (this.sessions.get(backend.id) !== entry || entry.goalObservation !== observation) return;
+			if (snapshot) {
+				if (snapshot.generation <= retired || snapshot.generation < generation || (snapshot.generation === generation && snapshot.revision < revision)) return;
+				generation = snapshot.generation; revision = snapshot.revision;
+			} else retired = generation;
+			const update = encodeGoalSnapshot(snapshot);
+			const encoded = JSON.stringify(update);
+			if (encoded !== last) { last = encoded; this.sendUpdate(backend.id, update); }
+			const reason = backend.goal?.unavailableReason ?? (snapshot && !displayedGoalStatus(snapshot) ? snapshot.reason ?? `Goal ${snapshot.status}. Run /goal clear, then /goal <objective> to start again.` : "");
+			if (reason && reason !== diagnostic) this.sendUpdate(backend.id, standaloneMessage(reason));
+			diagnostic = reason;
+		};
+		entry.goalUnsubscribe = backend.goal.subscribe(publish);
+		setTimeout(() => {
+			if (this.sessions.get(backend.id) !== entry || entry.goalObservation !== observation) return;
+			if (backend.goal?.available) publish(backend.goal.snapshot());
+			else if (backend.goal?.unavailableReason) this.sendUpdate(backend.id, standaloneMessage(backend.goal.unavailableReason));
+		});
+	}
+
+	private async setupGoal(sessionId: string, entry: SessionEntry, request: GoalSetupRequest, signal: AbortSignal): Promise<GoalSetupResult> {
+		if (!this.goalsEnabled() || signal.aborted) return { action: "cancel" };
+		const setup = new AbortController();
+		entry.goalSetup = setup;
+		const abort = () => setup.abort();
+		signal.addEventListener("abort", abort, { once: true });
+		try {
+			const response = await Promise.race([
+				this.peer.request("elicitation/create", encodeGoalSetup(sessionId, request)).catch(() => undefined),
+				new Promise<undefined>(resolve => setup.signal.addEventListener("abort", () => resolve(undefined), { once: true })),
+			]);
+			return setup.signal.aborted ? { action: "cancel" } : decodeGoalSetup(request, response);
+		} finally {
+			signal.removeEventListener("abort", abort);
+			if (entry.goalSetup === setup) entry.goalSetup = undefined;
+		}
 	}
 
 	private configOptionsFor(session: BackendSession) {

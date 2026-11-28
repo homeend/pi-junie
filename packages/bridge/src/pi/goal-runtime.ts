@@ -114,6 +114,7 @@ export class GoalRuntimeHost {
 	}
 
 	get available(): boolean { return !this.disposed && !this.failed && !!this.current; }
+	get unavailableReason(): string | undefined { return this.failed ? "Goal controller unavailable. Ordinary chat remains enabled; reload the session before using /goal." : undefined; }
 	controller(): GoalController {
 		if (!this.available) throw new Error("Goal controller unavailable.");
 		return this.current!;
@@ -124,18 +125,21 @@ export class GoalRuntimeHost {
 		this.listeners.add(listener);
 		return () => { this.listeners.delete(listener); };
 	}
-	private fail(): void {
+	private fail(notify = true): void {
+		if (this.failed) return;
 		this.failed = true;
 		this.generation++;
 		try { this.detach?.(); } catch { /* teardown must still invalidate all session references */ }
 		this.detach = undefined;
 		this.current = undefined;
+		const terminal: GoalControlSnapshot = { revision: Math.max(this.revision + 1, 0), lifecycle: "disposed", goal: null, liveActiveSeconds: 0, continuation: { queued: false, running: false, autoResumeScheduled: false } };
+		if (notify) for (const listener of this.listeners) { try { listener(terminal); } catch { /* failure notification cannot prevent teardown */ } }
 		this.listeners.clear();
 	}
 	dispose(): void {
 		if (this.disposed) return;
 		this.disposed = true;
-		this.fail();
+		this.fail(false);
 	}
 }
 

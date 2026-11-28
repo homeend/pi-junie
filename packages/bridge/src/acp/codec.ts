@@ -635,13 +635,19 @@ export function encodePlanReview(sessionId: string, toolCallId: string, review: 
 	return {
 		sessionId,
 		toolCall: { toolCallId, title: "Implement this plan?", kind: "other", status: "pending", rawInput: { plan: review.markdown } },
-		options: PLAN_REVIEW_OPTIONS,
+		options: review.goal ? [
+			{ optionId: "start-goal", name: "Confirm and start goal", kind: "allow_once" },
+			{ optionId: "revise", name: "Not yet — I'll revise it", kind: "reject_once" },
+			{ optionId: "stop", name: "Save the plan and stop", kind: "reject_once" },
+			{ optionId: "back-to-goal-setup", name: "Back to goal setup", kind: "reject_once" },
+		] : PLAN_REVIEW_OPTIONS,
 	};
 }
 
 /** The chosen review option; a dismissed or unknown answer keeps the plan for revision (as Junie). */
-export function decodePlanDecision(response: { outcome?: { outcome?: string; optionId?: string } } | undefined): PlanDecision {
+export function decodePlanDecision(response: { outcome?: { outcome?: string; optionId?: string } } | undefined, goal = false): PlanDecision {
 	const id = response?.outcome?.outcome === "selected" ? response.outcome.optionId : undefined;
+	if (goal) return id === "start-goal" || id === "revise" || id === "back-to-goal-setup" ? id : "stop";
 	return id === "implement" || id === "stop" ? id : "revise";
 }
 
@@ -712,6 +718,10 @@ export function encodeCommands(commands: CommandInfo[]): Record<string, unknown>
 		switch (c.kind) {
 			case "new_session":
 				return { name: c.name, description: c.description, _meta: { jetbrains: { air: { commandAction: { kind: "openNewSession" } } } } };
+			case "goal": {
+				const commandAction = { kind: "prefixPrompt", presentation: "state" };
+				return { name: c.name, description: c.description, ...input, _meta: { commandAction, jetbrains: { air: { commandAction } } } };
+			}
 			case "plan_mode": {
 				// Junie's /plan: the action names the `mode` option and its plan/default values (AIR's plan toggle).
 				const commandAction = { kind: "setConfigOption", configId: MODE_CONFIG_ID, value: "plan", resetValue: "default", presentation: "state" };

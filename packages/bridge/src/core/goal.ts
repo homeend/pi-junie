@@ -28,11 +28,27 @@ export interface GoalSnapshot {
 /** Session-lifetime observation: callers unsubscribe on unload, not after each prompt. */
 export interface GoalControl {
 	readonly available: boolean;
+	/** Safe plain-text diagnostic after a readiness/runtime failure, never an exception or a local path. */
+	readonly unavailableReason?: string;
 	snapshot(): GoalSnapshot | undefined;
 	subscribe(listener: (snapshot: GoalSnapshot | undefined) => void): () => void;
 	/** User controls only; neither operation submits a prompt or starts a model turn. */
 	editObjective(objective: string): Promise<void>;
 	clear(): Promise<void>;
+}
+
+/** One projection for controls and (later) live/history row suppression. Hidden records still exist. */
+export function displayedGoalStatus(snapshot?: GoalSnapshot): "active" | "complete" | "limited" | undefined {
+	if (!snapshot) return undefined;
+	if (snapshot.policyState === "limited" || snapshot.status === "budgetLimited") return "limited";
+	if (snapshot.policyState === "disabled" || snapshot.policyState === "paused") return undefined;
+	if (snapshot.status === "active") return "active";
+	if (snapshot.status === "complete") return "complete";
+	return undefined;
+}
+
+export function validGoalObjective(value: unknown): value is string {
+	return typeof value === "string" && value.trim().length > 0 && value.length <= 8000;
 }
 
 export interface GoalSetupRequest {
