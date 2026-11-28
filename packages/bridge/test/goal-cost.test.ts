@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GoalCostLedger, goalModelPriced } from "../src/pi/goal-cost.ts";
+import { GOAL_POLICY_ENTRY, GoalCostLedger, goalModelPriced } from "../src/pi/goal-cost.ts";
 import { GoalCostPolicy } from "../src/pi/goal-cost-policy.ts";
 import { PiBackend } from "../src/pi/backend.ts";
 import { startFakeProxy } from "./fake-proxy.ts";
@@ -69,6 +69,28 @@ describe("goal cost ledger", () => {
   expect(fork.costUsd).toBeCloseTo(.5);
   expect(ledger.costUsd).toBeCloseTo(.9);
  });
+ it("replays hash-linked compact policy updates, preserving live/stored aliases and rejecting broken chains", () => {
+  const ledger = fresh([entry("planning", 99)]);
+  const history: unknown[] = [ledger.serialize()];
+  let saved = ledger.serialize();
+  const save = () => { history.push(ledger.serializeUpdate(saved)); saved = ledger.serialize(); };
+  ledger.observe("parent", "live", assistant("reply", .2)); save();
+  ledger.refresh("parent", [entry("planning", 99), { id: "stored", type: "message", message: assistant("reply", .2) }]); save();
+  ledger.register("child", [entry("old-child", 88)]); save();
+  ledger.refresh("child", [entry("old-child", 88), entry("child-work", .3)]); save();
+  const restored = GoalCostLedger.restoreHistory(history);
+  expect(restored.serialize()).toEqual(ledger.serialize());
+  restored.refresh("parent", [entry("planning", 99), { id: "stored", type: "message", message: assistant("reply", .2) }]);
+  expect(restored.costUsd).toBeCloseTo(.5);
+  expect(() => GoalCostLedger.restoreHistory(history.filter((_, i) => i !== 1))).toThrow("chain");
+  const corrupt = structuredClone(history) as any[];
+  corrupt.at(-1).version = 9;
+  expect(() => GoalCostLedger.restoreHistory(corrupt)).toThrow("unsupported");
+  // Fork restore consumes only its selected branch's policy chain.
+  const selected = history.slice();
+  ledger.refresh("child", [entry("abandoned", .4)]); save();
+  expect(GoalCostLedger.restoreHistory(selected).costUsd).toBeCloseTo(.5);
+ });
  it("does not infer unknown prices/usage as zero; explicit free pricing is valid", () => {
   expect(goalModelPriced({ cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } })).toBe(true);
   for (const cost of [undefined, { input: 1, output: 1 }, { input: 1, output: NaN, cacheRead: 0, cacheWrite: 0 }]) expect(goalModelPriced({ cost })).toBe(false);
@@ -85,6 +107,122 @@ afterEach(async () => { for (const action of cleanup.splice(0).reverse()) await 
 function temp() { const path = mkdtempSync(join(tmpdir(), "pi-goal-cost-")); cleanup.push(() => rmSync(path, { recursive: true, force: true })); return path; }
 const supported = Number(process.versions.node.split(".")[0]) >= 24;
 describe.skipIf(!supported)(`goal cost real runtime/provider${supported ? "" : " (SKIPPED: requires Node >=24)"}`, () => {
+ it.each(["stop", "waiting", "blocked", "reopen", "limited"])("keeps ordinary chat outside a retained %s goal and its ledger", async mode => {
+  let requests = 0; let ordinary = false; let ordinaryTool = false;
+  const proxy = await startFakeProxy({
+   usage: { input_tokens: mode === "limited" ? 1000000 : 200000, output_tokens: 0 },
+   listing: path => path.endsWith("/v1/models") ? [200, { data: [{ id: "claude-sonnet-5-5" }], has_more: false }] : undefined,
+   reply: () => {
+    requests++;
+    if (ordinary) {
+     if (!ordinaryTool) { ordinaryTool = true; return { tool: "bash", input: { command: "printf ordinary-chat" } }; }
+     return "Ordinary answer.";
+    }
+    return requests === 1 ? { tool: "update_goal", input: { status: mode === "blocked" ? "blocked" : "waiting", reason: "External work" } } : "Stopped.";
+   },
+  }); cleanup.push(() => proxy.close());
+  const backend = await PiBackend.create({ stateDir: temp(), goalPackageDirectory: fileURLToPath(new URL("../../goal", import.meta.url)) });
+  backend.bindProvider({ slotId: "anthropic", apiType: "anthropic", baseUrl: `${proxy.url}/a`, headers: {} }); await backend.modelsSettled(5000);
+  const cwd = temp(); let session = await backend.openSession({ cwd, questionForms: true }); cleanup.push(() => session.close());
+  const controller = new AbortController();
+  await session.prompt({ text: "/goal Retained", command: { name: "goal", args: "Retained" }, images: [] }, e => {
+   if (mode === "stop" && e.kind === "tool" && e.update.status === "completed") controller.abort();
+  }, controller.signal, async () => "reject", undefined, undefined, async () => ({ action: "accept", approval: "brave", costLimitUsd: 1 }));
+  if (mode === "reopen") {
+   await session.close(); session = (await backend.resumeSession({ sessionId: session.id, cwd, questionForms: true }))!.session;
+  }
+  const before = requests; const cost = session.goal!.snapshot()!.goalCostUsd;
+  ordinary = true;
+  const events: any[] = [];
+  const result = await session.prompt({ text: "Ordinary chat", images: [] }, e => events.push(e), new AbortController().signal, async () => "allow_once");
+  expect(result.stop).toBe("end_turn");
+  expect(requests).toBe(before + 2);
+  expect(events.some(e => e.kind === "tool" && e.update.status === "completed" && e.update.output?.includes("ordinary-chat"))).toBe(true);
+  expect(session.goal!.snapshot()!.goalCostUsd).toBe(cost);
+  expect(session.goal!.snapshot()!.policyState).not.toBe("running");
+  const after = requests;
+  await new Promise<void>(resolve => setImmediate(resolve));
+  expect(requests).toBe(after); // Ordinary input never resumes the saved goal's continuation.
+ });
+ it("retains completed accounting across ordinary chat and close/resume, even if later chat crosses the old cap", async () => {
+  let requests = 0;
+  const proxy = await startFakeProxy({
+   usage: { input_tokens: 200000, output_tokens: 0 },
+   listing: path => path.endsWith("/v1/models") ? [200, { data: [{ id: "claude-sonnet-5-5" }], has_more: false }] : undefined,
+   reply: () => ++requests === 1 ? { tool: "update_goal", input: { status: "complete" } } : "Answer.",
+  }); cleanup.push(() => proxy.close());
+  const backend = await PiBackend.create({ stateDir: temp(), goalPackageDirectory: fileURLToPath(new URL("../../goal", import.meta.url)) });
+  backend.bindProvider({ slotId: "anthropic", apiType: "anthropic", baseUrl: `${proxy.url}/a`, headers: {} }); await backend.modelsSettled(5000);
+  const cwd = temp(); const session = await backend.openSession({ cwd, questionForms: true }); cleanup.push(() => session.close());
+  await session.prompt({ text: "/goal Finish", command: { name: "goal", args: "Finish" }, images: [] }, () => {}, new AbortController().signal, async () => "reject", undefined, undefined, async () => ({ action: "accept", approval: "auto", costLimitUsd: 1 }));
+  expect(session.goal!.snapshot()!.policyState).toBe("complete");
+  expect(session.goal!.snapshot()!.goalCostUsd).toBeCloseTo(.8); // Includes the final goal answer.
+  await session.prompt({ text: "Ordinary answer", images: [] }, () => {}, new AbortController().signal, async () => "reject");
+  expect(requests).toBe(3);
+  expect(session.goal!.snapshot()!.policyState).toBe("complete");
+  expect(session.goal!.snapshot()!.goalCostUsd).toBeCloseTo(.8);
+  await session.close();
+  const loaded = (await backend.resumeSession({ sessionId: session.id, cwd, questionForms: true }))!.session; cleanup.push(() => loaded.close());
+  expect(loaded.goal!.snapshot()!.policyState).toBe("complete");
+  expect(loaded.goal!.snapshot()!.goalCostUsd).toBeCloseTo(.8);
+  expect(requests).toBe(3);
+ });
+ it("drains a delayed owned helper after completion without sweeping later ordinary-chat spend into the goal", async () => {
+  const proxy = await startFakeProxy({
+   usage: { input_tokens: 200000, output_tokens: 0 },
+   listing: path => path.endsWith("/v1/models") ? [200, { data: [{ id: "claude-sonnet-5-5" }], has_more: false }] : undefined,
+   reply: () => "Answer.",
+  }); cleanup.push(() => proxy.close());
+  const backend = await PiBackend.create({ stateDir: temp() });
+  backend.bindProvider({ slotId: "anthropic", apiType: "anthropic", baseUrl: `${proxy.url}/a`, headers: {} }); await backend.modelsSettled(5000);
+  const cwd = temp(); const model = backend.resolveModel({ slotId: "anthropic", modelId: "claude-sonnet-5-5" })!;
+  const pi = await backend.createPiSession("late-helper", cwd, model, "off", () => {}, { cwd }); cleanup.push(() => pi.dispose());
+  const child = await backend.createPiSession("ordinary-child", cwd, model, "off", () => {}, { cwd }); cleanup.push(() => child.dispose());
+  const policy = new GoalCostPolicy(pi.modelRuntime); policy.attachRoot(pi); policy.start("goal", 1, 1); cleanup.push(() => policy.dispose());
+  await pi.prompt("Owned goal work");
+  let entered = false; let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const helper = policy.inSource(pi, () => pi.modelRuntime.complete(model, { messages: [{ role: "user", content: "Owned helper", timestamp: 0 }] }, { onPayload: async () => { entered = true; await gate; } }));
+  try {
+   await expect.poll(() => entered).toBe(true);
+   policy.lifecycle("complete");
+   await pi.prompt("Later ordinary chat");
+   await policy.bindChild(child, () => child.prompt("Ordinary chat's child, not goal work"));
+   expect(policy.ledger!.costUsd).toBeCloseTo(.4);
+  } finally { release(); await helper; }
+  expect(proxy.requests.filter(r => r.method === "POST")).toHaveLength(4);
+  expect(policy.ledger!.costUsd).toBeCloseTo(.8);
+  expect(policy.ledger!.state).toBe("complete");
+  policy.restore("goal");
+  expect(policy.ledger!.costUsd).toBeCloseTo(.8);
+ });
+ it("persists policy bytes linearly across requests, not a full baseline and cumulative ledger every time", async () => {
+  const proxy = await startFakeProxy({ listing: path => path.endsWith("/v1/models") ? [200, { data: [{ id: "claude-sonnet-5-5" }], has_more: false }] : undefined }); cleanup.push(() => proxy.close());
+  const backend = await PiBackend.create({ stateDir: temp() });
+  backend.bindProvider({ slotId: "anthropic", apiType: "anthropic", baseUrl: `${proxy.url}/a`, headers: {} }); await backend.modelsSettled(5000);
+  const cwd = temp();
+  const pi = await backend.createPiSession("policy-growth", cwd, backend.resolveModel({ slotId: "anthropic", modelId: "claude-sonnet-5-5" })!, "off", () => {}, { cwd }); cleanup.push(() => pi.dispose());
+  for (let i = 0; i < 2000; i++) pi.sessionManager.appendCustomEntry("old-context", { i });
+  const policy = new GoalCostPolicy(pi.modelRuntime); policy.attachRoot(pi); cleanup.push(() => policy.dispose());
+  policy.start("long-goal", 1);
+  const bytes = () => pi.sessionManager.getBranch().filter(e => e.type === "custom" && e.customType === GOAL_POLICY_ENTRY).reduce((n, e) => n + JSON.stringify(e).length, 0);
+  const initial = bytes();
+  expect(initial).toBeLessThan(2000);
+  const batch = (from: number, to: number) => {
+   for (let i = from; i < to; i++) {
+    const message = assistant(`response-${i}`, .001);
+    policy.response(policy.ledger!, pi, `request-${i}`, message, { cost: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 } } as any);
+    pi.sessionManager.appendMessage(message as any);
+    policy.refresh();
+   }
+  };
+  batch(0, 40); const first = bytes() - initial;
+  batch(40, 80); const second = bytes() - initial - first;
+  expect(second).toBeLessThan(first * 1.15);
+  expect(policy.ledger!.costUsd).toBeCloseTo(.08);
+  policy.restore("long-goal");
+  expect(policy.ledger!.costUsd).toBeCloseTo(.08);
+ });
  it.each(["descendants", "parallel", "unknown", "external"])("accounts and guards managed children before their first request: %s", async mode => {
   const dir = temp();
   const pkg = join(dir, "npm", "node_modules", "@tintinweb/pi-subagents"); mkdirSync(pkg, { recursive: true });
@@ -129,10 +267,11 @@ describe.skipIf(!supported)(`goal cost real runtime/provider${supported ? "" : "
   expect(resumed.goal!.snapshot()!.goalCostUsd).toBeCloseTo(failsClosed ? .4 : 1.2);
   expect(requests).toBe(failsClosed ? 1 : 3);
  });
- it("disables corrupt saved policy on reopen without a paid request or a fresh budget", async () => {
+ it("disables corrupt saved goal execution on reopen but not ordinary chat", async () => {
+  let requests = 0;
   const proxy = await startFakeProxy({
    listing: path => path.endsWith("/v1/models") ? [200, { data: [{ id: "claude-sonnet-5-5" }], has_more: false }] : undefined,
-   reply: () => ({ tool: "update_goal", input: { status: "waiting", reason: "External work" } }),
+   reply: () => ++requests === 1 ? { tool: "update_goal", input: { status: "waiting", reason: "External work" } } : "Ordinary answer.",
   }); cleanup.push(() => proxy.close());
   const backend = await PiBackend.create({ stateDir: temp(), goalPackageDirectory: fileURLToPath(new URL("../../goal", import.meta.url)) });
   backend.bindProvider({ slotId: "anthropic", apiType: "anthropic", baseUrl: `${proxy.url}/a`, headers: {} }); await backend.modelsSettled(5000);
@@ -148,8 +287,9 @@ describe.skipIf(!supported)(`goal cost real runtime/provider${supported ? "" : "
   const before = proxy.requests.filter(r => r.method === "POST").length;
   const loaded = (await backend.resumeSession({ sessionId: session.id, cwd, questionForms: true }))!.session; cleanup.push(() => loaded.close());
   expect(loaded.goal!.snapshot()).toMatchObject({ policyState: "disabled", reason: expect.stringContaining("unsupported") });
-  await loaded.prompt({ text: "resume", images: [] }, () => {}, new AbortController().signal, async () => "reject");
-  expect(proxy.requests.filter(r => r.method === "POST")).toHaveLength(before);
+  await loaded.prompt({ text: "Ordinary chat, not goal recovery", images: [] }, () => {}, new AbortController().signal, async () => "reject");
+  expect(proxy.requests.filter(r => r.method === "POST").length).toBeGreaterThan(before);
+  expect(loaded.goal!.snapshot()!.policyState).toBe("disabled");
   await loaded.goal!.clear(); expect(loaded.goal!.snapshot()).toBeUndefined();
  });
  it.each(["storage", "classifier", "image"])("fails closed before an untracked or unpersistable path: %s", async failure => {
@@ -294,8 +434,6 @@ describe.skipIf(!supported)(`goal cost real runtime/provider${supported ? "" : "
   expect(JSON.stringify(events)).not.toContain('"status":"completed","output":"must-not-run');
   await session.goal!.editObjective("Edited limited goal");
   expect(session.goal!.snapshot()!.policyState).toBe("limited");
-  await session.prompt({ text: "resume the saved goal", images: [] }, () => {}, new AbortController().signal, async () => "reject");
-  expect(proxy.requests.filter(r => r.method === "POST")).toHaveLength(1);
   await session.close();
   const reopened = (await backend.resumeSession({ sessionId: session.id, cwd, questionForms: true }))!.session;
   cleanup.push(() => reopened.close());

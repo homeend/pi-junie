@@ -20,6 +20,8 @@ export interface GoalSnapshot {
 	/** Omitted means no monetary cap. Infinity is not a serialized monetary value. */
 	costLimitUsd?: number;
 	policyState: GoalPolicyState;
+	/** Monetary and provider limits are distinct; native token limits remain in runtime status. */
+	limitKind?: "usd" | "provider";
 	/** Loaded-session generation plus public runtime revision order all observed updates. */
 	generation: number;
 	revision: number;

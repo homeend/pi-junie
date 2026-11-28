@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BackendSession } from "../src/core/ports.ts";
 import type { GoalSetupResult } from "../src/core/goal.ts";
 import type { TurnEvent } from "../src/core/types.ts";
@@ -78,6 +78,68 @@ describe.skipIf(!supported)(`goal setup and lifecycle${supported ? "" : " (SKIPP
   expect((await call("_session/goal", { sessionId, action: "clear" })).result).toEqual({});
   expect((wire.updates("session_info_update").at(-1)!.update as Record<string, any>)._meta.goal).toBeNull();
   expect(proxy.requests.filter(r => r.method === "POST")).toHaveLength(2);
+ });
+ it.each([
+  { decision: "start-goal" as const, handoff: "/plan exit" },
+  { decision: "back-to-goal-setup" as const, handoff: "/plan exit" },
+  { decision: "start-goal" as const, handoff: "/plan start" },
+ ].flatMap(entry => (["clear", "cancel", "close"] as const).map(action => ({ ...entry, action }))))("invalidates an asynchronous $handoff ($decision) on $action", async ({ decision, handoff, action }) => {
+  const { session, proxy } = await connect(req => JSON.stringify(req.body.system).includes("TEST READ ONLY PLAN") ? { tool: "plan_mode_complete", input: { plan: "# Safe plan" } } : { tool: "update_goal", input: { status: "complete" } }, true);
+  const pi = (session as any).pi;
+  const original = pi.prompt.bind(pi);
+  let entered = false; let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const prompt = vi.spyOn(pi, "prompt").mockImplementation(async (...args: any[]) => {
+   if (args[0] === handoff) { entered = true; await gate; }
+   return original(...args);
+  });
+  const controller = new AbortController();
+  const events: TurnEvent[] = []; let setups = 0;
+  const running = session.prompt({ text: "/goal Planned", command: { name: "goal", args: "Planned" }, images: [] }, e => events.push(e), controller.signal, async () => "reject", undefined, async () => decision, async () => { setups++; return { action: "accept", approval: "brave", reviewPlan: true, costLimitUsd: 1 }; });
+  let before = 0;
+  try {
+   await expect.poll(() => entered).toBe(true);
+   before = proxy.requests.filter(r => r.method === "POST").length;
+   if (action === "clear") await session.goal!.clear();
+   else if (action === "cancel") controller.abort();
+   else await session.close();
+   expect(session.goal!.snapshot()).toBeUndefined();
+  } finally { release(); await running; prompt.mockRestore(); }
+  expect(session.goal!.snapshot()).toBeUndefined();
+  expect((session as any).goalState.braveOverride).toBe(false);
+  expect(setups).toBe(1);
+  expect(events.some(e => e.kind === "text" && e.delta.includes("Goal started"))).toBe(false);
+  expect(proxy.requests.filter(r => r.method === "POST")).toHaveLength(before);
+ });
+ it.each([402, 400])("projects provider billing exhaustion as limited, not a generic failure (%i)", async status => {
+  const proxy = await startFakeProxy({
+   listing: path => path.endsWith("/v1/models") ? [200, { data: [{ id: "claude-sonnet-5-5" }], has_more: false }] : undefined,
+   reply: () => "Never reached",
+   failure: { status, error: { type: status === 402 ? "billing_error" : "invalid_request_error", message: status === 402 ? "Monthly usage limit reached" : "Invalid parameter" } },
+  }); cleanup.push(() => proxy.close());
+  const backend = await PiBackend.create({ stateDir: temp(), goalPackageDirectory: fileURLToPath(new URL("../../goal", import.meta.url)) });
+  backend.bindProvider({ slotId: "anthropic", apiType: "anthropic", baseUrl: `${proxy.url}/a`, headers: {} }); await backend.modelsSettled(5000);
+  const cwd = temp();
+  const wire = new MemoryWire(); wire.clientHandler = () => ({ action: "accept", content: { braveMode: "on" } });
+  new AcpAgent(wire.agentTransport, backend);
+  let id = 0;
+  const call = (method: string, params: Record<string, unknown> = {}) => wire.send({ jsonrpc: "2.0", id: ++id, method, params }) as Promise<Record<string, any>>;
+  await call("initialize", { protocolVersion: 1, clientCapabilities: { elicitation: { form: {} } } });
+  const sessionId = (await call("session/new", { cwd })).result.sessionId;
+  cleanup.push(() => call("session/close", { sessionId }));
+  await call("session/prompt", { sessionId, prompt: [{ type: "text", text: "/goal Provider limit" }] });
+  const states = wire.updates("session_info_update").filter(p => "goal" in ((p.update as any)._meta ?? {})).map(p => (p.update as any)._meta);
+  if (status === 402) {
+   expect(states.at(-1).goal).toMatchObject({ status: "limited", objective: "Provider limit" });
+   expect(states.at(-1).jetbrains.air.goal).toEqual(states.at(-1).goal);
+   expect(states.at(-1).goal.tokenBudget).toBeUndefined(); // Provider limit is not a USD budget.
+  } else expect(states.at(-1).goal).toBeNull();
+  await call("session/close", { sessionId });
+  const loaded = (await backend.resumeSession({ sessionId, cwd, questionForms: true }))!.session; cleanup.push(() => loaded.close());
+  expect(loaded.goal!.snapshot()!.policyState).toBe(status === 402 ? "limited" : "paused");
+  if (status === 402) expect(loaded.goal!.snapshot()).toMatchObject({ limitKind: "provider", reason: expect.stringContaining("provider") });
+  expect((loaded as any).goalState.braveOverride).toBe(false);
+  expect(proxy.requests.filter(r => r.method === "POST")).toHaveLength(1);
  });
  it.each([{ action: "decline" }, { action: "cancel" }] as const)("%j starts no model work or goal", async (settings) => {
   const { session, start, proxy } = await connect();

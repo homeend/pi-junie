@@ -89,8 +89,7 @@ describe("goal availability contracts", () => {
 	it("only allowlists native goal tools for a ready explicit factory; never edit_goal", () => {
 		const plugins = [{ name: GOAL_PLUGIN, path: goalDirectory }];
 		expect(pluginTools(plugins)).toEqual([]);
-		expect(pluginTools(plugins, { goalReady: true })).toEqual(["get_goal", "create_goal", "update_goal"]);
-		expect(pluginTools([{ name: ORIGINAL_GOAL_PLUGIN, path: "unused" }], { goalReady: true })).toEqual([]);
+		expect(pluginTools([{ name: ORIGINAL_GOAL_PLUGIN, path: "unused" }])).toEqual([]);
 	});
 });
 

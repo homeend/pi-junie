@@ -22,6 +22,8 @@ export interface FakeProxyOptions {
 	listing?: (path: string, req: FakeRequest) => [number, unknown] | undefined;
 	/** What the fake Anthropic model answers: text, or a tool call. */
 	reply?: (req: FakeRequest) => string | FakeToolReply;
+	/** Provider rejection for offline error/limit integration tests. */
+	failure?: { status: number; error: { type: string; message: string } };
 	/** Explicit billing channels for USD-policy integration tests; defaults preserve existing fixtures. */
 	usage?: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } | ((req: FakeRequest) => { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number });
 	/** Cut this request's stream after an event with an empty `data:` line (as AIR's proxy once did). */
@@ -44,6 +46,7 @@ export async function startFakeProxy(options: FakeProxyOptions = {}): Promise<{ 
 				return;
 			}
 			if (!pathname.endsWith("/v1/messages") || !options.reply) return void res.writeHead(404).end();
+			if (options.failure) return void res.writeHead(options.failure.status, { "content-type": "application/json" }).end(JSON.stringify({ type: "error", error: options.failure.error }));
 			const answer = options.reply(fr);
 			const usage = (typeof options.usage === "function" ? options.usage(fr) : options.usage) ?? { input_tokens: 12, output_tokens: 7 };
 			const start: [string, unknown] = ["message_start", { type: "message_start", message: { id: `msg_${requests.length}`, type: "message", role: "assistant", model: fr.body.model, content: [], stop_reason: null, usage: { ...usage, output_tokens: 0 } } }];

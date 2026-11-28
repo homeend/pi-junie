@@ -24,6 +24,11 @@ export function classifyFailure(message: string, options: { overflow?: boolean }
 	return { category: "unknown", title: "The run stopped", details, actions: ["retry"] };
 }
 
+/** Billing/quota exhaustion is a goal limit, unlike transient rate limiting or generic failures. */
+export function isProviderUsageLimit(message: string): boolean {
+	return httpStatus(message) === 402 || /insufficient[_ ]quota|billing[_ ]error|(?:usage|spending|monthly|daily|credit|billing)[_ -]*(?:limit|quota|balance).{0,80}(?:reach|exceed|exhaust|insufficient)|(?:quota|credits?)[_ -]*(?:exceeded|exhausted)|resource_exhausted.*(?:quota|billing)/i.test(message);
+}
+
 /** HTTP status in Pi/SDK error texts: `404 Not Found`, `"code":404`, `status code 429`, ... */
 function httpStatus(message: string): number | undefined {
 	const match = /"code"\s*:\s*(\d{3})\b/.exec(message) ?? /\b(?:status(?: code)?|HTTP)\s*:?\s*(\d{3})\b/i.exec(message) ?? /^\s*(\d{3})\b/.exec(message);

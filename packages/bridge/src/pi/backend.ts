@@ -194,6 +194,7 @@ export class PiBackend implements AgentBackend {
 	goalRuntimeSupport(): GoalRuntimeSupport { return this.goalSupport; }
 
 	goalAvailable(): boolean {
+		// Setup, controls, observation and policy are bundled in this backend; only runtime preflight varies.
 		return goalAdapterAvailability(this.goalSupport, true).available;
 	}
 
@@ -1164,7 +1165,7 @@ class PiSession implements BackendSession {
 	async selectModel(ref: ModelRef): Promise<void> {
 		const model = this.backend.resolveModel(ref);
 		if (!model) throw new Error(`model ${ref.slotId}/${ref.modelId} is not available`);
-		if (this.goalState?.costs?.ledger?.cap !== undefined && !goalModelPriced(model)) throw new Error("Model pricing is unknown. Clear the saved goal or choose a priced model.");
+		if (this.goalState?.continuationAllowed && this.goalState.costs?.ledger?.cap !== undefined && !goalModelPriced(model)) throw new Error("Model pricing is unknown. Clear the saved goal or choose a priced model.");
 		this.backend.log.info(`session ${this.id}: model ${fmt(this.model)} -> ${fmt(ref)}`);
 		this.model = ref;
 		this.meta.mix = undefined;
@@ -1212,7 +1213,7 @@ class PiSession implements BackendSession {
 		const mix = this.backend.modelMixes().find((m) => m.id === id);
 		const model = mix && this.backend.resolveModel(mix.model);
 		if (!mix || !model) throw new Error(`Default level ${id} is not available`);
-		if (this.goalState?.costs?.ledger?.cap !== undefined && !goalModelPriced(model)) throw new Error("Model pricing is unknown. Clear the saved goal or choose a priced model.");
+		if (this.goalState?.continuationAllowed && this.goalState.costs?.ledger?.cap !== undefined && !goalModelPriced(model)) throw new Error("Model pricing is unknown. Clear the saved goal or choose a priced model.");
 		if (mix.eco && this.goal?.snapshot()?.status === "active") throw new Error("Disable the active goal before enabling Eco mode");
 		this.backend.log.info(`session ${this.id}: Default level ${this.meta.mix ?? "none"} -> ${id} (${fmt(mix.model)}${mix.effort ? ` effort ${mix.effort}` : ""})`);
 		this.model = mix.model;
@@ -1285,7 +1286,7 @@ class PiSession implements BackendSession {
 		withoutBackgroundFetch(call.toolName, call.input);
 		const blocked = this.goalState?.costs?.toolBlock();
 		if (blocked) return blocked;
-		if (this.goalState?.costs?.ledger?.cap !== undefined && ["web_search", "source_check", "fetch_content", "get_search_content"].includes(call.toolName)) return { block: true, reason: "Web plugin model/helper accounting is not tracked under a goal USD soft cap. Clear the goal and retry without a cap to use these tools." };
+		if (this.goalState?.costs?.currentLedger?.cap !== undefined && ["web_search", "source_check", "fetch_content", "get_search_content"].includes(call.toolName)) return { block: true, reason: "Web plugin model/helper accounting is not tracked under a goal USD soft cap. Clear the goal and retry without a cap to use these tools." };
 		if (this.goalState && call.toolName === "create_goal") return { block: true, reason: "Only the user can start an AIR goal with /goal. Edit the objective with the panel pencil/control, or /goal clear first." };
 		if (this.planningGoal && !READ_ONLY_TOOLS.has(call.toolName) && !PLAN_MODE_TOOLS.includes(call.toolName) && this.toolInfo?.(call.toolName)?.annotations?.readOnlyHint !== true) return { block: true, reason: "Goal planning is read-only; start the goal at plan review before executing work." };
 		if (this.approvedUpfront(call.toolName, call.input)) return undefined;
@@ -1343,33 +1344,42 @@ class PiSession implements BackendSession {
 
 	private async startGoal(objective: string, sink: TurnSink, signal: AbortSignal, ask: PermissionAsk, review?: PlanReviewAsk, setup?: GoalSetupAsk): Promise<TurnResult> {
 		if (!validGoalObjective(objective)) return { stop: "error", error: "Goal objective must be nonblank and at most 8,000 characters." };
-		await this.prepareGoal();
 		const state = this.goal;
+		const generation = state?.setupGeneration;
+		await this.prepareGoal();
+		if (this.closed || signal.aborted || state !== this.goal || state?.setupGeneration !== generation) return { stop: "end_turn" };
 		if (!state?.available || !setup) return { stop: "error", error: "Goal controller/setup unavailable; choose an available model and restart the session." };
 		const existing = state.snapshot();
 		if (existing) return { stop: "error", error: existing.status === "active" || existing.status === "budgetLimited" || existing.status === "complete" ? "A goal is already saved. Edit it in the panel, or run /goal clear before starting another." : "A goal is already saved. Run /goal clear, then /goal <objective>." };
 		if (this.pendingGoal && this.pendingGoal.generation === state.setupGeneration) return { stop: "error", error: "Goal setup is already awaiting review. Continue revising, or run /goal clear before starting another." };
 		if (this.ecoActive()) return { stop: "error", error: "Disable Eco mode before starting a goal." };
-		const generation = state.setupGeneration;
 		this.enterPhase("command"); // Setup is not a steerable provider run.
 		const reviewPlanAvailable = this.backend.planModeAvailable() && !!review;
 		const settings = await setup({ reviewPlanAvailable }, AbortSignal.any([signal, state.setupSignal]));
-		if (settings.action !== "accept" || signal.aborted || this.closed || state.setupGeneration !== generation) return { stop: "end_turn" };
+		if (settings.action !== "accept" || !this.goalSetupCurrent(state, generation!, signal)) return { stop: "end_turn" };
 		if ((settings.approval !== "auto" && settings.approval !== "brave") || (settings.reviewPlan !== undefined && (typeof settings.reviewPlan !== "boolean" || !reviewPlanAvailable)) || (settings.costLimitUsd !== undefined && (!Number.isFinite(settings.costLimitUsd) || settings.costLimitUsd < 1))) return { stop: "error", error: "Invalid goal setup settings; no goal started." };
 		if (settings.costLimitUsd !== undefined && !goalModelPriced(this.backend.resolveModel(this.currentModel()))) return { stop: "error", error: "Model pricing is unknown. Retry without a goal cost cap or choose a priced model; no execution has started." };
-		this.pendingGoal = { objective: objective.trim(), settings, generation };
+		this.pendingGoal = { objective: objective.trim(), settings, generation: generation! };
 		if (settings.reviewPlan) {
 			await this.selectPlanMode(true); sink({ kind: "settings_changed" });
+			if (!this.goalSetupCurrent(state, generation!, signal)) return { stop: "end_turn" };
 			return this.planGoal({ text: objective.trim(), images: [] }, sink, signal, ask, review, setup);
 		}
 		return this.executeGoal(sink, signal, ask, review);
 	}
 
+	private goalSetupCurrent(state: GoalSession, generation: number, signal: AbortSignal): boolean {
+		return !this.closed && !signal.aborted && state === this.goal && state.available && state.setupGeneration === generation;
+	}
+
 	private async executeGoal(sink: TurnSink, signal: AbortSignal, ask: PermissionAsk, review?: PlanReviewAsk): Promise<TurnResult> {
-		const pending = this.pendingGoal; const state = this.goal;
+		const pending = this.pendingGoal; const state = this.goal; const pi = this.pi;
 		this.pendingGoal = undefined;
-		if (!pending || !state || signal.aborted || state.setupGeneration !== pending.generation) return { stop: "end_turn" };
-		if (this.backend.planModeAvailable()) { await this.selectPlanMode(false); await this.syncPlanMode(this.pi!, sink); sink({ kind: "settings_changed" }); }
+		if (!pending || !state || !pi || !this.goalSetupCurrent(state, pending.generation, signal)) return { stop: "end_turn" };
+		if (this.backend.planModeAvailable()) { await this.selectPlanMode(false); await this.syncPlanMode(pi, sink); sink({ kind: "settings_changed" }); }
+		// Plan exit can await plugin work while out-of-queue clear, cancel or close invalidates setup.
+		// No awaits between this last ownership/readiness check and synchronous activation.
+		if (this.pi !== pi || !this.goalSetupCurrent(state, pending.generation, signal)) return { stop: "end_turn" };
 		if (pending.settings.costLimitUsd !== undefined && !goalModelPriced(this.backend.resolveModel(this.currentModel()))) return { stop: "error", error: "Model pricing is unknown. Retry without a goal cost cap or choose a priced model." };
 		state.activate(pending.objective, pending.settings.approval === "brave", pending.settings.costLimitUsd);
 		sink({ kind: "text", delta: "Goal started. USD limits are soft caps: in-flight requests may overshoot and external tool charges are excluded.\n\n", phase: "commentary" });
@@ -1400,7 +1410,7 @@ class PiSession implements BackendSession {
 		if (selected === "revise") return result;
 		this.pendingGoal = undefined;
 		await this.selectPlanMode(false); await this.syncPlanMode(this.pi!, sink); sink({ kind: "settings_changed" });
-		if (selected === "back-to-goal-setup") return this.startGoal(pending.objective, sink, signal, ask, review, setup);
+		if (selected === "back-to-goal-setup" && this.goal && this.goalSetupCurrent(this.goal, pending.generation, signal)) return this.startGoal(pending.objective, sink, signal, ask, review, setup);
 		return result;
 	}
 
@@ -1444,6 +1454,8 @@ class PiSession implements BackendSession {
 	}
 
 	private async runPrompt(input: PromptInput, sink: TurnSink, signal: AbortSignal, ask: PermissionAsk, reviewPlan?: PlanReviewAsk): Promise<TurnResult> {
+		const planningSetup = this.planningGoal && this.goal && this.pendingGoal
+			? { state: this.goal, generation: this.pendingGoal.generation, pi: this.pi } : undefined;
 		let { text } = input;
 		if (signal.aborted) return { stop: "cancelled" };
 		const command = input.command;
@@ -1517,6 +1529,9 @@ class PiSession implements BackendSession {
 		if (this.pi.thinkingLevel !== this.thinkingLevel()) this.pi.setThinkingLevel(this.thinkingLevel());
 		const pi = this.pi;
 		await this.syncPlanMode(pi, sink);
+		// Entering read-only planning can also await a plugin command; invalidated setup must
+		// not send even its first planning request or touch extension handles after closure.
+		if (planningSetup && (pi !== planningSetup.pi || !this.goalSetupCurrent(planningSetup.state, planningSetup.generation, signal))) return { stop: "end_turn" };
 		const planBefore = this.backend.planModeAvailable() ? readPlanModeState(pi).awaitingPlan : undefined;
 		let planSubmitted = false;
 		this.nameIfUntitled(text || (input.images.length ? "Image" : ""), sink);

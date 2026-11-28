@@ -81,7 +81,11 @@ adapter outside that original count; it is not labelled Done until its AIR hand 
     child/grandchild/helper usage. The soft cap uses unrounded USD; AIR's legacy `tokensUsed`/`tokenBudget`
     display rounded USD credits (1 credit = 1 USD), not native input/output tokens. Native AIR-created token
     budgets remain unlimited. In-flight billing may overshoot; shell/MCP external charges are excluded. Unknown
-    prices/usage and unsupported external children fail closed. Web plugin tools and image/classifier helpers
+    prices/usage and unsupported external children fail closed. Compact hash-linked policy deltas preserve
+    checkpoints without repeatedly saving cumulative history. Paused/limited/completed generations exclude later
+    ordinary-chat spend, including after reload; retaining a goal does not lock ordinary chat or its tools.
+    Provider billing/quota exhaustion projects limited separately from USD caps and transient errors.
+    Web plugin tools and image/classifier helpers
     are rejected under finite caps because their accounting cannot be guaranteed. Eco must be off.
   - A shared pure predicate projects live/history goal tool rows: hide only successful redundant results with
     the same goal identity/objective and a functioning panel. Pending calls are held until success is known;

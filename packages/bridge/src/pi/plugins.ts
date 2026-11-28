@@ -50,14 +50,13 @@ const KNOWN_PLUGINS = [SUBAGENTS_PLUGIN, TODO_PLUGIN, PLAN_MODE_PLUGIN, WEB_ACCE
 const INSTALL_HINT: Record<string, string> = {};
 
 /** Tools of the detected plugins that bridge sessions enable. */
-export function pluginTools(detected: DetectedPlugin[], options: { goalReady?: boolean } = {}): string[] {
+export function pluginTools(detected: DetectedPlugin[]): string[] {
 	return [
 		...(has(detected, SUBAGENTS_PLUGIN) ? SUBAGENT_TOOLS : []),
 		...(has(detected, TODO_PLUGIN) ? TODO_TOOLS : []),
 		...(has(detected, PLAN_MODE_PLUGIN) ? PLAN_MODE_TOOLS : []),
 		...(has(detected, WEB_ACCESS_PLUGIN) ? WEB_ACCESS_TOOLS : []),
 		...(has(detected, JUNIE_COST_PLUGIN) ? ECO_PLANNING_TOOLS : []),
-		...(options.goalReady && has(detected, GOAL_PLUGIN) ? GOAL_TOOLS : []),
 	];
 }
 
