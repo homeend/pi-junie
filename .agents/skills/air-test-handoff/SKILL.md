@@ -41,6 +41,8 @@ The AIR steps (2 to 5) apply only when the spec has a "Check in AIR" section.
      for the Windows `acp.json`. Uncommitted changes are not copied; commit first. A WSL worktree cannot be run by
      Windows AIR directly, and copying `node_modules` from WSL does not work (Linux binaries and links).
    If the command reports that another build was under test, tell the user which one it replaced.
+   If the `pi-junie-dev` entry is missing in `acp.json`, or points somewhere else than the command printed, add
+   or update it as the first rule below says.
 3. **Write the test steps** from the spec's "Check in AIR" section: what to click or type, in order, and what
    should appear. Add what must still work around the feature (a normal chat, a tool call with a permission
    prompt).
@@ -70,8 +72,19 @@ The AIR steps (2 to 5) apply only when the spec has a "Check in AIR" section.
 
 ## Rules
 
-- Do not edit `acp.json` (WSL or Windows). If the `pi-junie-dev` entry is missing, show the user the snippet
-  printed by `scripts/dev.sh air-test` or `win-test` and let them add it.
+- **`acp.json` (WSL `~/.jetbrains/acp.json`, or Windows `%USERPROFILE%\.jetbrains\acp.json`).** You may add or
+  update the `pi-junie-dev` entry yourself when the user asked for it ("add it", "do it yourself") or asked you
+  to set up the test environment, which a hand-over for testing in AIR is. Otherwise show the snippet printed
+  by `scripts/dev.sh air-test` or `win-test` and let them add it.
+  - Say it first, in one line, before the change: which file, which entry, and that a backup is kept. Do not
+    wait for an answer when the user already asked; do wait when they did not.
+  - Copy the file to `acp.json.bak` beside it. Then set only the `pi-junie-dev` key under `agent_servers` to the
+    entry the script printed, with a JSON tool (`jq`, or `node`), not by hand. Every other entry and key stays
+    exactly as it was. If the file does not exist, create it with only that entry.
+  - Check that the result is valid JSON and still has the entries it had. If not, put the backup back and say so.
+  - Never print the file or the backup: other entries can hold keys. Report only the names of the entries.
+  - Tell the user to restart the IDE, or to start a new chat with `pi-junie-dev` if the entry was only updated.
+  - Any other entry (`pi-junie`, another agent) is the user's own: change or remove it only when they name it.
 - Do not patch the copy under test to make a feature appear. What the branch lacks, the user must see as lacking.
 - Do not copy a skill into the user's project or home folder without asking.
 - Never paste the wire log into a file that is tracked; it can contain project content.

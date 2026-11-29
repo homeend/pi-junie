@@ -66,7 +66,9 @@ printf 'JUNIE_API_KEY=%s\n' '<key>' > ~/.config/pi-junie/env && chmod 600 ~/.con
 ```
 
 **AIR entry for builds under test**, once, in `~/.jetbrains/acp.json` next to `pi-junie`. `scripts/dev.sh air-test`
-prints the exact line for your machine:
+prints the exact line for your machine. An agent adds it for you when you ask it to, or when you ask it to set
+up the test environment (the `air-test-handoff` skill): it says so first, keeps `acp.json.bak` and touches only
+this one entry:
 
 ```json
 "pi-junie-dev": { "command": "<home>/.local/state/pi-junie/under-test/bin/pi-air", "args": [], "env": {} }
