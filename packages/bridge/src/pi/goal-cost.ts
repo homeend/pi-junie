@@ -256,7 +256,8 @@ export class GoalCostLedger {
 		this.data.state = state; this.touch();
 	}
 	disable(cause: string): void {
-		if (this.state === "limited") return;
+		// The first failure owns the latch; secondary abort/missing-usage cleanup must not hide its cause.
+		if (this.state === "limited" || this.state === "disabled") return;
 		this.data.state = "disabled"; this.data.cause = cause; this.touch();
 	}
 	private touch() { this.dirty = true; this.data.updatedAtMs = Math.max(this.data.updatedAtMs, Date.now()); }

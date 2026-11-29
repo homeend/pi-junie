@@ -162,6 +162,30 @@ describe("goal cost ledger", () => {
  });
 });
 
+describe("goal helper rejection accounting", () => {
+ it.each([undefined, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }])("retains a safe causal provider diagnostic with missing/empty usage (%j)", reported => {
+  const runtime = Object.fromEntries(["stream", "streamSimple", "streamDeferred", "generateImages", "classify"].map(name => [name, vi.fn()]));
+  const history: unknown[] = [];
+  const source = { sessionId: "parent", modelRuntime: runtime, subscribe: () => () => {}, prompt: vi.fn(), compact: vi.fn(), abort: vi.fn(async () => {}), sessionManager: { getBranch: () => [], appendCustomEntry: (_kind: string, data: unknown) => history.push(data) } };
+  const policy = new GoalCostPolicy(runtime as any); policy.attachRoot(source as any); policy.start("goal", 1, 5);
+  const message = '400 ' + JSON.stringify({ error: { message: "Unsupported parameter: 'temperature' is not supported with this model.", headers: { authorization: "Bearer fake-helper-secret" }, token: "fake-body-secret" }, headers: { "x-api-key": "fake-header-secret" } });
+  policy.response(policy.ledger!, source as any, "helper", { errorMessage: message, usage: reported }, { cost: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } } as any);
+  expect(policy.ledger!.state).toBe("disabled");
+  expect(policy.ledger!.cause).toContain("Unsupported parameter: 'temperature'");
+  expect(policy.ledger!.cause).toContain("400");
+  expect(policy.ledger!.cause).not.toContain("priced model");
+  expect(policy.ledger!.costUsd).toBe(0); // No usage invented for the rejected request.
+  const original = policy.ledger!.cause;
+  policy.response(policy.ledger!, source as any, "aborted-parent", { errorMessage: "Request was aborted" }, {} as any);
+  policy.ledger!.refresh("parent", [{ id: "missing", type: "message", message: { role: "assistant" } }]);
+  expect(policy.ledger!.cause).toBe(original); // Secondary abort/missing-usage cleanup must not erase the first cause.
+  expect(() => policy.beforeRequest(policy.ledger!, source as any, {} as any)).toThrow("Unsupported parameter");
+  expect(JSON.stringify(history)).not.toMatch(/fake-(?:helper|body|header)-secret|authorization|x-api-key/i);
+  expect(GoalCostLedger.restoreHistory(history).cause).toBe(original);
+  policy.dispose();
+ });
+});
+
 const cleanup: (() => unknown | Promise<unknown>)[] = [];
 afterEach(async () => { for (const action of cleanup.splice(0).reverse()) await action(); });
 function temp() { const path = mkdtempSync(join(tmpdir(), "pi-goal-cost-")); cleanup.push(() => rmSync(path, { recursive: true, force: true })); return path; }

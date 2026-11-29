@@ -1,10 +1,10 @@
-// Instance-local guards on Pi's public model runtime; no copied provider/plugin code is modified.
+// Instance-local guards on Pi's public model runtime; copied plugins need no bridge-specific accounting hooks.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { lazyStream, type Api, type Model, type AssistantMessageEventStream } from "@earendil-works/pi-ai";
 import type { AgentSession, ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { GOAL_POLICY_ENTRY, GoalCostLedger, goalModelPriced } from "./goal-cost.ts";
-import { isProviderUsageLimit } from "./failures.ts";
+import { isProviderUsageLimit, safeProviderDiagnostic } from "./failures.ts";
 
 type Scope = { policy: GoalCostPolicy; source: AgentSession; ledger?: GoalCostLedger };
 const scope = new AsyncLocalStorage<Scope>();
@@ -185,7 +185,8 @@ export class GoalCostPolicy {
 		const u = m?.usage;
 		if (ledger.limitKind === "provider" && !u) { this.save(); return; }
 		if (ledger.cap !== undefined && (!u || (!u.input && !u.output && !u.cacheRead && !u.cacheWrite && [model.cost.input, model.cost.output, model.cost.cacheRead, model.cost.cacheWrite].some(v => v > 0)))) {
-			ledger.disable("Goal accounting is unknown: provider returned no usage. Run /goal clear, then retry with a priced model.");
+			const diagnostic = m?.errorMessage ? ` Provider/helper error: ${safeProviderDiagnostic(m.errorMessage)}` : "";
+			ledger.disable(`Goal accounting is unknown: provider returned no usage. Execution is disabled.${diagnostic} Run /goal clear, then retry after resolving the provider/accounting error.`);
 		} else ledger.observe(source.sessionId, requestId, message);
 		this.save();
 	}

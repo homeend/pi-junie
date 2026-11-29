@@ -62,13 +62,13 @@ function requestOptions(model: Model<Api>, options: SummarizationOptions, signal
 	const level = levels.find((candidate) => model.thinkingLevelMap?.[candidate] !== null);
 	const base = {
 		cacheRetention: "none" as const,
-		temperature: 0,
 		maxTokens: Math.min(options.maxTokens ?? 1024, model.maxTokens),
 		maxRetries: 0,
 		signal,
 	};
 	// Provider-specific options avoid implicit thinking-token budgets added by simple streaming helpers.
-	// Pi's adapters omit sampling parameters on models that do not support them.
+	// Leave auxiliary sampling at the provider default: not every adapter/model accepts temperature,
+	// and the model metadata does not reliably describe that capability. Primary requests are unchanged.
 	switch (model.api) {
 		case "openai-responses":
 		case "openai-completions":

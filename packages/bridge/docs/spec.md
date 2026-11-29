@@ -556,9 +556,16 @@ activation or returning to setup, so acknowledged clear cannot be undone by a la
 Close invalidates publication first, aborts/awaits managed work, then drains accounting before disposal.
 
 Finite caps require explicit valid model prices (including explicit free zero) and observed usage. Unknown models,
-missing usage, policy storage failures and external/unadopted child runtimes fail closed. Web plugin model paths
-and image/classifier operations have no guaranteed bridge usage oracle and are rejected under finite caps rather
-than treated as free; uncapped/native Pi behavior is unchanged. No copied-cost/provider package is modified.
+missing usage, policy storage failures and external/unadopted child runtimes fail closed. A provider/helper rejection
+without usage still disables execution: its bounded, credential-redacted provider diagnostic is retained in the
+visible/persisted stop reason, not replaced by a pricing suggestion or secondary abort cleanup. A rejected request
+is not assumed free. Web plugin model paths and image/classifier operations have no guaranteed bridge usage oracle
+and are rejected under finite caps rather than treated as free; uncapped/native Pi policy is unchanged.
+An owner-authorized local Junie Cost copy repair omits auxiliary temperature overrides (some reasoning models reject
+them); it changes neither primary sampling nor the helper's plain-Pi fail-open fallback. The copied provider is
+unchanged. `test/goal-helper.test.ts` covers ACP → actual goal/Junie Cost copies → fake OpenAI Responses proxy:
+large-output summaries succeed without forced sampling, while a helper rejection disables the goal with a safe
+cause, preserved parent spending and no further paid requests, including on reopen.
 `test/goal-cost.test.ts` exercises the ledger plus the real runtime/fake proxy, actual Junie Cost helper, native
 compaction, parallel children/grandchildren, pricing/usage failures, async pre-dispatch race, edit/reopen/clear and
 no-post-latch-request oracles.

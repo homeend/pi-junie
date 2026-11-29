@@ -5,6 +5,7 @@
 > (`packages/bridge`, `PI_AIR_JUNIE_COST=0` leaves it out), not installed with `pi install`.
 >
 > Changes in this copy:
+> - Auxiliary summaries (`src/summarization-client.ts`) leave temperature at the provider default: some reasoning/gateway models reject sampling overrides that Pi's adapters forward. Primary model sampling and fail-open summary fallbacks are unchanged; offline payload tests cover the repair (`test/summarization-client.test.ts`).
 > - Eco routing (`src/model-mix/router.ts`): the route of a request is decided from its own conversation, not from the
 >   planner's state, because pi-junie's sessions share one model runtime (an extension's virtual models live there,
 >   so the router saw only the session that registered last). Pairs are provider-neutral: a runner registers Eco

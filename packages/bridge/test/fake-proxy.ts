@@ -1,4 +1,4 @@
-// Stand-in for AIR's local LLM proxy: model listings (per route) + Anthropic Messages streaming.
+// Stand-in for AIR's local LLM proxy: model listings + Anthropic Messages / OpenAI Responses streaming.
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -20,15 +20,17 @@ export interface FakeToolReply {
 export interface FakeProxyOptions {
 	/** Answer for GET requests (model listings): return [status, json] or undefined for 404. */
 	listing?: (path: string, req: FakeRequest) => [number, unknown] | undefined;
-	/** What the fake Anthropic model answers: text, or a tool call. */
+	/** What the fake model answers: text, or a tool call. */
 	reply?: (req: FakeRequest) => string | FakeToolReply;
 	/** Provider rejection for offline error/limit integration tests. */
-	failure?: { status: number; error: { type: string; message: string } };
+	failure?: FakeProviderFailure | ((req: FakeRequest) => FakeProviderFailure | undefined);
 	/** Explicit billing channels for USD-policy integration tests; defaults preserve existing fixtures. */
 	usage?: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } | ((req: FakeRequest) => { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number });
 	/** Cut this request's stream after an event with an empty `data:` line (as AIR's proxy once did). */
 	breakStream?: (req: FakeRequest) => boolean;
 }
+
+interface FakeProviderFailure { status: number; error: { type: string; message: string } }
 
 export async function startFakeProxy(options: FakeProxyOptions = {}): Promise<{ url: string; requests: FakeRequest[]; close: () => Promise<void> }> {
 	const requests: FakeRequest[] = [];
@@ -45,10 +47,24 @@ export async function startFakeProxy(options: FakeProxyOptions = {}): Promise<{ 
 				res.writeHead(answer[0], { "content-type": "application/json" }).end(JSON.stringify(answer[1]));
 				return;
 			}
-			if (!pathname.endsWith("/v1/messages") || !options.reply) return void res.writeHead(404).end();
-			if (options.failure) return void res.writeHead(options.failure.status, { "content-type": "application/json" }).end(JSON.stringify({ type: "error", error: options.failure.error }));
+			const responses = pathname.endsWith("/responses");
+			if ((!pathname.endsWith("/v1/messages") && !responses) || !options.reply) return void res.writeHead(404).end();
+			const failure = typeof options.failure === "function" ? options.failure(fr) : options.failure;
+			if (failure) return void res.writeHead(failure.status, { "content-type": "application/json" }).end(JSON.stringify({ type: "error", error: failure.error }));
 			const answer = options.reply(fr);
 			const usage = (typeof options.usage === "function" ? options.usage(fr) : options.usage) ?? { input_tokens: 12, output_tokens: 7 };
+			if (responses) {
+				const output = typeof answer === "string"
+					? [{ type: "message", id: `msg_${requests.length}`, role: "assistant", content: [{ type: "output_text", text: answer, annotations: [] }] }]
+					: [{ tool: answer.tool, input: answer.input }, ...(answer.also ?? [])].map((call, i) => ({ type: "function_call", id: `fc_${requests.length}_${i}`, call_id: `call_${requests.length}_${i}`, name: call.tool, arguments: JSON.stringify(call.input) }));
+				const response = { id: `resp_${requests.length}`, status: "completed", model: fr.body.model, output, usage: { ...usage, total_tokens: usage.input_tokens + usage.output_tokens } };
+				res.writeHead(200, { "content-type": "text/event-stream" });
+				for (const [i, item] of output.entries()) {
+					res.write(`event: response.output_item.done\ndata: ${JSON.stringify({ type: "response.output_item.done", output_index: i, item })}\n\n`);
+				}
+				res.end(`event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response })}\n\n`);
+				return;
+			}
 			const start: [string, unknown] = ["message_start", { type: "message_start", message: { id: `msg_${requests.length}`, type: "message", role: "assistant", model: fr.body.model, content: [], stop_reason: null, usage: { ...usage, output_tokens: 0 } } }];
 			const body: [string, unknown][] =
 				typeof answer === "string"

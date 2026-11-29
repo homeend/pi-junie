@@ -35,6 +35,33 @@ export function isProviderUsageLimit(message: string): boolean {
 	return /(?:usage|spending|monthly|daily|credit|billing)[_ -]*(?:limit|quota|balance).{0,80}(?:reach|exceed|exhaust|insufficient)|(?:monthly|daily).{0,40}(?:usage|spending).{0,40}(?:reach|exceed|exhaust)/i.test(message);
 }
 
+/** A bounded, credential-redacted cause for persisted goal accounting failures, never the raw SDK body/headers. */
+export function safeProviderDiagnostic(message: string): string {
+	const status = httpStatus(message) ?? /API error \(([45]\d{2})\)/i.exec(message)?.[1];
+	let text = message.trim();
+	const json = text.indexOf("{");
+	if (json >= 0) {
+		try {
+			// SDKs may prefix a JSON error body with the HTTP status/provider name. Keep only its message,
+			// not arbitrary metadata (which may contain request headers or echoed credentials).
+			const body = JSON.parse(text.slice(json));
+			const detail = body?.error?.message ?? body?.message;
+			text = typeof detail === "string" ? detail : text.slice(0, json);
+		} catch {
+			// A truncated/malformed body cannot be safely projected as plain text.
+			text = text.slice(0, json);
+		}
+	}
+	text = text.split(/[\r\n]/, 1)[0]!
+		.replace(/\b(?:https?:\/\/|file:\/\/)\S+/gi, "<redacted URL>")
+		.replace(/\b(?:bearer|basic)\s+\S+/gi, "<redacted credential>")
+		.replace(/\bsk-[\w-]+/g, "<redacted credential>")
+		.replace(/\b(?:headers?|[\w-]*(?:key|token|secret|authorization|password|cookie)[\w-]*)["']?\s*[:=].*$/gi, "<redacted credentials>")
+		.replace(/[\x00-\x1f\x7f]/g, " ").trim();
+	const detail = [status ? `HTTP ${status}` : "", text].filter(Boolean).join(": ") || "Provider request failed";
+	return detail.length > 512 ? `${detail.slice(0, 511)}…` : detail;
+}
+
 /** HTTP status in Pi/SDK error texts: `404 Not Found`, `"code":404`, `status code 429`, ... */
 function httpStatus(message: string): number | undefined {
 	const match = /"code"\s*:\s*(\d{3})\b/.exec(message) ?? /\b(?:status(?: code)?|HTTP)\s*:?\s*(\d{3})\b/i.exec(message) ?? /^\s*(\d{3})\b/.exec(message);

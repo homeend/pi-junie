@@ -1,6 +1,6 @@
 // Pi error texts -> neutral failures (src/pi/failures.ts).
 import { describe, expect, it } from "vitest";
-import { classifyFailure, isProviderUsageLimit } from "../src/pi/failures.ts";
+import { classifyFailure, isProviderUsageLimit, safeProviderDiagnostic } from "../src/pi/failures.ts";
 
 describe("classifyFailure", () => {
 	it("maps provider statuses to Junie's categories and recovery actions", () => {
@@ -28,6 +28,24 @@ describe("classifyFailure", () => {
 			'429 {"error":{"type":"rate_limit_error","message":"Quota exceeded for metric \'Generate Content requests per minute\' and limit \'GenerateRequestsPerMinutePerProjectPerModel\'. Please retry in 20 seconds."}}',
 			"RESOURCE_EXHAUSTED: quota exceeded for tokens per minute", "Usage quota exceeded; retry after 10 seconds", "Quota exceeded for GenerateRequestsPerMinutePerProjectPerModel",
 		]) expect(isProviderUsageLimit(message), message).toBe(false);
+	});
+
+	it("bounds and redacts provider diagnostics before they enter saved goal policy or visible stop reasons", () => {
+		const reason = "Unsupported parameter: 'temperature' is not supported with this model.";
+		for (const message of [
+			`400 ${JSON.stringify({ error: { message: reason }, headers: { authorization: "Bearer fake-secret" } })}`,
+			`air-openai API error (400): ${JSON.stringify({ message: reason, headers: { "x-api-key": "fake-secret" } })}`,
+			`400 ${reason}\nAuthorization: Bearer fake-secret`,
+			`400 ${reason} authorization=Bearer fake-secret`,
+		]) {
+			const safe = safeProviderDiagnostic(message);
+			expect(safe).toContain(reason);
+			expect(safe).toContain("400");
+			expect(safe).not.toMatch(/fake-secret|authorization|x-api-key/i);
+		}
+		expect(safeProviderDiagnostic('400 {"headers":{"x-secret":"fake-secret"}')).not.toContain("fake-secret");
+		expect(safeProviderDiagnostic("Bad request: Bearer fake-secret at https://example.invalid/?key=fake-secret")).not.toContain("fake-secret");
+		expect(safeProviderDiagnostic("400 " + "x".repeat(5000)).length).toBeLessThanOrEqual(512);
 	});
 
 	it("keeps the provider's own words as details, not raw JSON", () => {
