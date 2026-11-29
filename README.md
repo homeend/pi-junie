@@ -89,8 +89,11 @@ for now. `PI_AIR_JUNIE_COST=0` leaves it out.
   panel are hidden; errors, hidden-state reasons, children and non-panel/history fallback remain visible.
   `PI_AIR_GOAL=0`, `PI_AIR_PLUGINS=0`, or disabling `pi-junie-goal` by name in `/plugins` takes effect on restart.
   The bridge excludes the original `pi-codex-goal` from its plugin paths; never load the original alongside the
-  copy in plain Pi. ACP v2 goal support is not offered. Offline wire/actual-copy/fake-proxy tests cover the bridge;
-  independent reviews, AIR clear wire evidence and separate native interactive/headless hand checks remain gates.
+  copy in plain Pi. ACP v2 goal support is not offered. Offline wire/actual-copy/fake-proxy tests cover the bridge.
+  On reviewed build `17cb95e`, the owner reported AIR goal completion (coordinator verified complete snapshots)
+  and explicit clear in a separate new session; the sanitized clear exchange is preserved in
+  `packages/bridge/test/fixtures/pi-junie-goal-clear.json`. Other AIR scenarios and separate native
+  interactive/headless hand checks remain gates; this is not a full hand-test pass.
 - Node binary: taken from `PATH`, otherwise the newest `~/.nvm` Node 24+. Override with `PI_AIR_NODE`.
 - Pi state for the bridge is kept apart from your `~/.pi/agent` (in `~/.pi/pi-junie/`), so your own Pi
   logins are never sent to AIR's proxy.
@@ -122,7 +125,7 @@ entry warns without registering tools/commands. Static `/create-goal` discovery 
 do not use it until Node 24+. The package alone has no AIR UI or USD policy: the bridge now supplies the guarded
 AIR v1 mapping described above and in `.ai/specs/2026-11-26-goal-setup-state-and-control.md`. Native Pi still uses
 its own rendering/token budgeting and ordinary transcript, never bridge USD policy entries. Independent reviews
-and AIR/plain-Pi hand checks remain separate gates; no owner hand checks are claimed here.
+and remaining AIR/plain-Pi hand checks remain separate gates; no native hand checks are claimed here.
 
 ## Layout
 

@@ -503,7 +503,23 @@ If unavailable, report NOT RUN and leave that validation gate outstanding.
 Record editing in limited state as an intentional Junie-parity divergence in the
 feature-map row; it does not resume a limit. This spec cannot be queued until the
 runtime spec is marked implemented.
-No implementation, check suite or pi-junie AIR interoperability test has run yet.
+
+### P6 attended evidence status (build `17cb95e`)
+
+The owner reported the repaired goal finished; the coordinator verified complete
+snapshots. That completed session had no goal action panel. The owner then opened
+a new session, created another goal and reported clearing it. The implemented
+pi-junie↔AIR clear request, matching `{}` acknowledgment and both null metadata
+aliases are preserved in `packages/bridge/test/fixtures/pi-junie-goal-clear.json`;
+`goal-evidence.md` beside it records the frozen-prefix SHA-256 and exact raw lines.
+This satisfies the explicit-clear evidence prerequisite only, without supplying
+a Junie clear baseline or changing the old unknown-cause retraction. Negative,
+idempotency, hidden/absent clear and error/race cases remain contract-derived.
+Only owner-reported completion (coordinator snapshot verification) and explicit
+clear success are proven by these attended observations. Repeated clear,
+Stop-vs-clear during an active tool, remaining AIR scenarios and separate native
+interactive/headless hand checks are not claimed passed. The spec remains
+approved, not implemented; remaining gates and owner merge are still required.
 
 ## Deferred work and research limits
 

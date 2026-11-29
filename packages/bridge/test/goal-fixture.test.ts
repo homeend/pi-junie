@@ -1,5 +1,5 @@
-// P0 evidence checks only. These assert what Junie recorded, not bridge goal support.
-// P1 adds the failing MemoryWire implementation assertions separately.
+// Recording integrity checks: Junie baseline excerpts and a separately labeled attended pi-junie clear.
+// MemoryWire implementation assertions live in goal.test.ts.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { loadFixture } from "./harness.ts";
@@ -77,6 +77,24 @@ describe.each(names)("recorded goal evidence: %s", (name) => {
 		const prompt = fixture.client.find((m) => m.method === "session/prompt")! as Obj;
 		expect(prompt.params.prompt).toEqual([{ type: "text", text: "/goal Example goal" }]);
 	});
+});
+
+it("preserves only the attended pi-junie clear exchange with normalized identifiers and no private content", () => {
+	const fixture = loadFixture("pi-junie-goal-clear");
+	expect(fixture.name).toBe("pi-junie-goal-clear");
+	expect(fixture.source).toBe("pi-junie-goal-clear");
+	expect(fixture.client).toEqual([
+		{ jsonrpc: "2.0", id: 1, method: "_session/goal", params: { sessionId: "session-1", action: "clear" } },
+	]);
+	expect(fixture.reference).toEqual([
+		{ jsonrpc: "2.0", method: "session/update", params: {
+			sessionId: "session-1", update: { sessionUpdate: "session_info_update", _meta: { goal: null, jetbrains: { air: { goal: null } } } },
+		} },
+		{ jsonrpc: "2.0", id: 1, result: {} },
+	]);
+	const text = readFileSync(new URL("./fixtures/pi-junie-goal-clear.json", import.meta.url), "utf8");
+	expect(text).not.toMatch(/[A-Z]:[\\/]|\/(?:home|Users)\//i);
+	expect(text).not.toMatch(/"(?:headers|authorization|env|apiKey|baseUrl|prompt|objective|cwd)"/i);
 });
 
 it("records successful sets, preserved start/accounting and an unexplained retraction — not a clear round trip", () => {

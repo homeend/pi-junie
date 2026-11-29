@@ -493,8 +493,10 @@ tools inactive. `test/goal-runtime.test.ts` exercises the actual copy inside bri
 offline fake proxy; these cases explicitly skip on Node <24. Availability/guard tests still run there.
 
 `acp/goal.ts` provides the ACP v1 typed setup codec and dual-key descriptor/snapshot/retraction encoder;
-`acp/agent.ts` serializes out-of-queue set/clear mutations. The codec supplies prefix command metadata. The wire tests use both sanitized Junie recordings; explicit clear
-and errors remain labeled contract-derived. A reserved `/goal clear` runs before the ordinary busy check, cancels
+`acp/agent.ts` serializes out-of-queue set/clear mutations. The codec supplies prefix command metadata. The wire
+tests use both sanitized Junie recordings plus a separately labeled attended pi-junie↔AIR clear-success excerpt
+from build `17cb95e` (`test/fixtures/pi-junie-goal-clear.json`). Repeated/hidden/absent clears, races and errors
+remain contract-derived; the Junie unknown-cause retraction is not relabeled clear. A reserved `/goal clear` runs before the ordinary busy check, cancels
 pending setup/review without aborting current tools, and remains reachable for hidden retained records. Only
 active/limited displayed goals accept objective-only edits. Older revisions, retired generations and callbacks
 from unloaded/replaced observations cannot restore a panel.
@@ -585,9 +587,14 @@ disclosures and recovery text are ordinary messages and stay visible.
 `test/goal-projection.test.ts` covers successful replacement, failures, plugin-only statuses, stale identity/objective,
 interrupted calls, child relay and non-panel/unavailable fallback. Its wire cases use the actual copy and fake proxy,
 including load/clear and retained diagnostics, alongside `test/goal.test.ts`'s sanitized recorded setup/state tests.
-These offline checks are not an AIR or native hand check. Reviews, Node-22 baseline smoke and separate interactive/
-headless native checks remain gates. No explicit Junie clear exchange was recorded: clear/errors are contract-derived;
-the implemented pi-junie↔AIR request/acknowledgment/null exchange is still required before marking this spec implemented.
+These offline checks are not an AIR or native hand check. P6 attended evidence on reviewed build `17cb95e` now
+preserves an implemented pi-junie↔AIR clear request, matching `{}` and both null metadata aliases; Junie clear
+baseline evidence remains absent. The owner reported completion in the earlier session, with complete snapshots
+verified by the coordinator, and clear in a separate new session. See `test/fixtures/goal-evidence.md` for exact
+prefix/fixture hashes and raw line provenance. Only completion and explicit clear success are established here:
+repeated clear, Stop-vs-clear during an active tool, other AIR scenarios and separate interactive/headless native
+checks are not claimed passed. The spec is not marked implemented; remaining validation and owner merge remain
+separate gates.
 
 ## 4. Testing: replay simulator
 

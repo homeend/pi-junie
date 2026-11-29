@@ -1,0 +1,40 @@
+{
+  "name": "pi-junie-goal-clear",
+  "source": "pi-junie-goal-clear",
+  "client": [
+    {
+      "id": 1,
+      "method": "_session/goal",
+      "params": {
+        "sessionId": "session-1",
+        "action": "clear"
+      },
+      "jsonrpc": "2.0"
+    }
+  ],
+  "reference": [
+    {
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "session-1",
+        "update": {
+          "sessionUpdate": "session_info_update",
+          "_meta": {
+            "goal": null,
+            "jetbrains": {
+              "air": {
+                "goal": null
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {}
+    }
+  ]
+}

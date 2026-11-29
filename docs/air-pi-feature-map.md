@@ -25,7 +25,7 @@ AIR.
 | Session archive / rename / delete | Bridge (file level); Pi core has names | Not yet; archive has no Pi equivalent |
 | Session fork | Pi core (`forkFrom`, branching) | Partly (whole conversation, into the project or an AIR worktree); fork point not yet |
 | Steering | Pi core (`steer`) | Done (AIR does not send it yet) |
-| Goal mode | **Copied Pi plugin**: `pi-junie-goal` (from `pi-codex-goal@0.7.8`) + bridge adapter | Node 24+ native Pi runtime/control API available; AIR v1 setup/state/control, scoped permissions, post-planning parent/child USD soft caps and conditional live/history presentation have offline coverage. AIR panel counters are rounded USD credits, not LLM tokens. Provider depletion is limited; explicit temporary rate quotas are not. Auxiliary summaries omit forced sampling; a rejected helper without usage disables the goal with a redacted causal diagnostic. Entry-linked policy replay has a 2,500-request linear-work regression. Editing displayed limited state is an intentional Junie-parity divergence and never resumes it. Not yet Done: independent reviews, implemented AIR clear wire evidence and separate native interactive/headless hand checks remain gates (`.ai/specs/2026-11-26-goal-setup-state-and-control.md`). |
+| Goal mode | **Copied Pi plugin**: `pi-junie-goal` (from `pi-codex-goal@0.7.8`) + bridge adapter | Node 24+ native Pi runtime/control API available; AIR v1 setup/state/control, scoped permissions, post-planning parent/child USD soft caps and conditional live/history presentation have offline coverage. AIR panel counters are rounded USD credits, not LLM tokens. Provider depletion is limited; explicit temporary rate quotas are not. Auxiliary summaries omit forced sampling; a rejected helper without usage disables the goal with a redacted causal diagnostic. Entry-linked policy replay has a 2,500-request linear-work regression. Editing displayed limited state is an intentional Junie-parity divergence and never resumes it. Owner-reported AIR completion (coordinator verified complete snapshots) and explicit clear in a separate new session are evidenced on reviewed build `17cb95e`; the clear-only fixture has pi-junie↔AIR provenance, not Junie baseline provenance. Not yet Done: remaining AIR scenarios and separate native interactive/headless hand checks remain gates (`.ai/specs/2026-11-26-goal-setup-state-and-control.md`). |
 | Plans / plan review / plan files | **Plugin**: todo list `@juicesharp/rpiv-todo`; plan mode `@narumitw/pi-plan-mode` | Todo list and plan mode + review done; plan files not yet |
 | Permission requests | Bridge (Pi has no permissions) | Done |
 | Brave mode (Safe / Auto / Brave) | Bridge (our gate); optional rules plugin `@gotgenes/pi-permission-system` | Done (Auto = rule-based read-only commands) |
@@ -68,7 +68,7 @@ adapter outside that original count; it is not labelled Done until its AIR hand 
     explicitly skip and the guarded entry registers no goal tools/commands. Static `/create-goal` remains
     discoverable there and must not be used. The original and copy must never run together: Pi leaves both
     handlers alive despite tool-conflict diagnostics, risking duplicate work. See the [package README](../packages/goal/README.md).
-  - **AIR v1 mapping offline-tested; not marked implemented until hand evidence**: neutral setup/control contracts,
+  - **AIR v1 mapping offline-tested; completion/explicit-clear evidence only, not a full hand-test pass**: neutral setup/control contracts,
     trusted-copy API preflight and a per-session factory/observer host. Node <24, `PI_AIR_GOAL=0`,
     `PI_AIR_PLUGINS=0` and the copy disabled by name fail closed. Neither original nor copy enters generic
     plugin-path loading; only the trusted copy's public factory/API is hosted. No invented goal capability string
@@ -98,9 +98,14 @@ adapter outside that original count; it is not labelled Done until its AIR hand 
     errors/interrupted calls, paused/waiting/blocked reasons, child tools and non-panel/unavailable paths remain
     visible. Cleared or paused-on-load goals fall back to their native historical rows; no transcript is erased.
     Native CLI rendering/token budgeting remain unchanged; native Pi sessions have no bridge USD policy.
-    The [companion spec](../.ai/specs/2026-11-26-goal-setup-state-and-control.md) owns the AIR mapping. Junie explicit-clear evidence is absent; clear/errors are labeled contract-derived.
-    Independent reviews, implemented pi-junie↔AIR clear wire evidence, Node-22 baseline smoke and separate plain-Pi
-    interactive/headless hand checks remain validation gates; no attended AIR/native hand result is claimed.
+    The [companion spec](../.ai/specs/2026-11-26-goal-setup-state-and-control.md) owns the AIR mapping. Junie explicit-clear evidence is absent;
+    its original null retraction remains unknown-cause. Clear success now replays the separate attended
+    [pi-junie↔AIR clear fixture](../packages/bridge/test/fixtures/goal-evidence.md#p6-attended-implemented-pi-junie--air-clear-not-a-junie-baseline)
+    from reviewed build `17cb95e`, with request, matching `{}` and both null aliases. The owner also reported
+    completion in the earlier session (coordinator verified complete snapshots); clear was in a new session,
+    not of that completed goal. Repeated/hidden/absent clear, races and errors remain contract-derived.
+    Other AIR scenarios, including repeated clear and Stop-vs-clear during an active tool, and separate plain-Pi
+    interactive/headless hand checks remain gates; no full attended pass or implemented/Done status is claimed.
 - **Plans** (AIR: `plan` session updates with entries/status, plan review via permission, plan file link):
   - Todo/plan entries: `@juicesharp/rpiv-todo` 2.15 (15.7k/wk), tool `todo` with
     `details.tasks: {id, subject, status: pending|in_progress|completed|deleted}[]`, almost 1:1 to ACP plan entries.

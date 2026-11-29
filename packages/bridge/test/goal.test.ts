@@ -1,6 +1,6 @@
 // Wire-first P1 oracles, now ordinary passing P3 tests of the real ACP driver.
 // The production runtime is covered separately in goal-runtime/goal-state tests.
-// No Junie clear exchange was recorded: the separate clear/error group is contract-derived.
+// Clear success uses attended pi-junie ↔ AIR evidence; other clear/error cases remain contract-derived.
 import { afterEach, describe, expect, it } from "vitest";
 import { AcpAgent } from "../src/acp/agent.ts";
 import type { BackendSession, GoalSetupAsk, SessionContext } from "../src/core/ports.ts";
@@ -224,9 +224,29 @@ describe("goal wire: recorded set/state and independent retraction", () => {
 	});
 });
 
-// No recorded clear, failed control or absent/unloaded goal oracle exists. These assertions are derived from
+describe("goal wire: attended pi-junie ↔ AIR clear success (not a Junie baseline)", () => {
+	it("replays the recorded clear request and matches its acknowledgment and both null metadata aliases", async () => {
+		const fixture = loadFixture("pi-junie-goal-clear");
+		// Setup/state is test scaffolding, not part of the three-message attended clear excerpt.
+		const client = await connect({ state: neutralSnapshot() });
+		await expect.poll(() => client.metas().at(-1)).toEqual(recordedStates[0]);
+		const before = client.wire.sent.length;
+		const request = fixture.client[0] as Obj;
+		const response = await client.wire.send({ ...request, params: { ...request.params, sessionId: client.sessionId } });
+		expect(response).toEqual(fixture.reference.find(m => m.id === request.id));
+		const expected = fixture.reference.find(m => m.method === "session/update")! as Obj;
+		await expect.poll(() => client.wire.sent.slice(before).filter(m => m.method === "session/update"))
+			.toContainEqual({ ...expected, params: { ...expected.params, sessionId: client.sessionId } });
+		expect(client.backend.goal.clears).toBe(1);
+		expect(client.backend.goal.snapshot()).toBeUndefined();
+		expect(client.backend.inputs).toEqual([]);
+	});
+});
+
+// Only clear success above has attended pi-junie evidence; no Junie clear baseline was recorded.
+// Races, repeated/hidden/absent clears and failed/invalid controls below remain derived from
 // docs/acp-air-communication.md, "Goal setup, state, and control", plus the approved bridge spec's refinements.
-// They are deliberately NOT appended to either recorded Junie fixture.
+// They are deliberately NOT appended to any recording fixture.
 describe("goal wire: contract-derived races/setup/clear/invalid parameters", () => {
 	it("advertises the prefix metadata and documents reserved clear", async () => {
 		const { wire } = await connect();
@@ -326,15 +346,6 @@ describe("goal wire: contract-derived races/setup/clear/invalid parameters", () 
 		expect(backend.goal.snapshot()).toEqual({ ...state, objective: "User limited edit", updatedAtMs: state.updatedAtMs + 1, revision: state.revision + 1 });
 		expect(backend.inputs).toEqual([]);
 		expect(backend.executions).toBe(0);
-	});
-
-	it("clear acknowledges with {} and retracts both metadata aliases", async () => {
-		const { backend, control, metas } = await connect({ state: neutralSnapshot() });
-		expect((await control({ action: "clear" })).result).toEqual({});
-		await expect.poll(() => metas().at(-1), { timeout: 200, interval: 5 }).toEqual(recordedStates.at(-1));
-		expect(backend.goal.clears).toBe(1);
-		expect(backend.goal.snapshot()).toBeUndefined();
-		expect(backend.inputs).toEqual([]);
 	});
 
 	it("repeated clear succeeds even when the supported loaded session has no goal", async () => {
