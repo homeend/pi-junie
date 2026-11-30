@@ -50,7 +50,10 @@ third-party plugins from its own Pi folder, at the versions in `scripts/dev-tool
 feature is merged and you trust it, `scripts/dev.sh agent update` moves the copy to the current `main` (or to a
 commit you name), and from then on you work with the new feature. Until then a merged command or tool is
 missing in `scripts/pi-jbai`; it says so on start when `main` has package changes its copy lacks, and so does
-`scripts/feature done`. `scripts/dev.sh agent why` answers "is it stuck?": it reads the newest session file of the development agent
+`scripts/feature done`. Every interactive session of the development agent gets `scripts/dev-tools/session-rules.md` in its system
+prompt: how to keep the to-do list true and how to say that it waits for you. It is read from the main checkout
+when the session starts, so a change to it reaches new sessions only.
+`scripts/dev.sh agent why` answers "is it stuck?": it reads the newest session file of the development agent
 and prints what the session waits for (you, the model, a tool or a sub-agent), for how long, the open to-do
 items, where the session's time went and its errors; give it a session id for another session.
 `scripts/dev.sh agent` shows where it stands

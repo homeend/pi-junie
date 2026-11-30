@@ -42,6 +42,7 @@ mkdir -p "$PI_CODING_AGENT_DIR"
 # copy is moved. On stderr, so that headless output stays clean, and in the
 # system prompt of an interactive session. PI_JBAI_QUIET=1 turns both off.
 NOTE=()
+headless=""; for a in "$@"; do [[ "$a" == "--print" || "$a" == "-p" ]] && headless=1; done
 if [[ -z "${PI_JBAI_QUIET:-}" ]]; then
   at="$(git -C "$AGENT" rev-parse HEAD 2>/dev/null || true)"
   behind="$([[ -n "$at" ]] && git -C "$MAIN" rev-list --count "$at..main" -- packages package.json package-lock.json 2>/dev/null || true)"
@@ -52,10 +53,15 @@ if [[ -z "${PI_JBAI_QUIET:-}" ]]; then
       echo "           scripts/dev.sh agent update      then start scripts/pi-jbai again"
     } >&2
     # The model is told too (not in headless runs): asked why a merged command is missing, it must name the cause.
-    headless=""; for a in "$@"; do [[ "$a" == "--print" || "$a" == "-p" ]] && headless=1; done
     [[ -n "$headless" ]] || NOTE=(--append-system-prompt "You are the pi-junie development agent, started by scripts/pi-jbai. You do not run the code of this checkout: Pi and pi-junie's packages are loaded from a copy at $AGENT, now at commit ${at:0:7}. The main branch has $behind newer commit(s) that change the packages, and what they add (commands, tools, fixes) is not in this session. When the user misses a command or behaviour that is on main, say this first: run 'scripts/dev.sh agent update' in $MAIN, then start scripts/pi-jbai again. Do not run that command yourself; the user decides when.")
   fi
 fi
+
+# Rules every interactive session gets in its system prompt from the start (how to keep the to-do list true,
+# how to say that it waits for the user). From this checkout, not from the copy: they are process, like the
+# skills, and a change to them needs no `agent update`. A session reads them once, when it starts.
+RULES=()
+[[ -z "$headless" && -r "$MAIN/scripts/dev-tools/session-rules.md" ]] && RULES=(--append-system-prompt "$MAIN/scripts/dev-tools/session-rules.md")
 
 # pi-junie's own Pi packages, from the copy. The bridge package is the ACP side and is not a Pi extension.
 EXT=()
@@ -65,4 +71,4 @@ done
 # This repository's own skills and settings are trusted (Pi would otherwise ask, and cannot ask when headless).
 TRUST=(--approve)
 for a in "$@"; do [[ "$a" == "--no-approve" || "$a" == "-na" ]] && TRUST=(); done
-exec "$PI" "${EXT[@]}" "${TRUST[@]}" "${NOTE[@]}" "$@"
+exec "$PI" "${EXT[@]}" "${TRUST[@]}" "${NOTE[@]}" "${RULES[@]}" "$@"

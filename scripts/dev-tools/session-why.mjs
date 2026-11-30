@@ -90,6 +90,8 @@ for (const line of readFileSync(file, "utf8").split("\n")) {
 }
 
 let header, model, todos, lastUser, lastAssistantText, lastMessageAt;
+const todoSince = new Map(); // to-do id -> when it first appeared
+const OLD_TODO_MS = 24 * 3600_000;
 const open = new Map(); // tool call id -> tool name
 let wait; // what the session waits for after the last message
 let waitSince;
@@ -103,7 +105,10 @@ for (const entry of entries) {
 	const at = Date.parse(entry.timestamp);
 	if (entry.type === "session") header = entry;
 	if (entry.type === "model_change") model = `${entry.provider}/${entry.modelId}`;
-	if (entry.customType === "rpiv-todo-state" && Array.isArray(entry.data?.tasks)) todos = entry.data.tasks;
+	if (entry.customType === "rpiv-todo-state" && Array.isArray(entry.data?.tasks)) {
+		todos = entry.data.tasks;
+		for (const task of todos) if (!todoSince.has(task.id) && Number.isFinite(at)) todoSince.set(task.id, at);
+	}
 	if (Number.isFinite(at) && previousAt !== undefined && wait) {
 		const gap = at - previousAt;
 		totals[wait.kind] += gap;
@@ -200,8 +205,11 @@ if (todos) {
 	row("Todos", `${todos.length - live.length} completed, ${live.length} open`);
 	for (const t of live) {
 		const blocked = Array.isArray(t.blockedBy) && t.blockedBy.length ? `  (blocked by ${t.blockedBy.map((id) => `#${id}`).join(", ")})` : "";
-		more(`[${t.status}] #${t.id} ${oneLine(t.subject, 90)}${blocked}`);
+		const age = todoSince.has(t.id) ? `  (open for ${span(now - todoSince.get(t.id))})` : "";
+		more(`[${t.status}] #${t.id} ${oneLine(t.subject, 90)}${blocked}${age}`);
 	}
+	const old = live.filter((t) => todoSince.has(t.id) && now - todoSince.get(t.id) > OLD_TODO_MS);
+	if (old.length) more(`=> ${old.map((t) => `#${t.id}`).join(", ")} has been open for more than a day: settled, dropped, or really still to do?`);
 	const shownActive = live.filter((t) => t.status === "in_progress");
 	if (wait?.kind === "you" && shownActive.length) {
 		more(`=> ${shownActive.map((t) => `#${t.id}`).join(", ")} is shown as in progress, but no turn is running. The list is stale, not the agent.`);
