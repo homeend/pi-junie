@@ -77,9 +77,28 @@ this one entry:
 "pi-junie-dev": { "command": "<home>/.local/state/pi-junie/under-test/bin/pi-air", "args": [], "env": {} }
 ```
 
-## The flow for one feature
+## One feature, start to finish
 
-Start the `new-feature` skill in an agent, in the main checkout on `main`:
+What you type, what the agent does, and what you read, in order. The sections after this one explain the parts.
+
+### Before the session
+
+Everything here is in the main checkout, on `main`.
+
+1. **The checkout is healthy:** `npm run check` passes. If it reports modules it cannot find
+   (`Cannot find module 'pi-junie-…'`), a merge added a package after your last install: run `npm ci`.
+2. **The development agent is current,** when you work in Pi: `scripts/dev.sh agent` shows how far its copy is
+   behind `main`. `scripts/dev.sh agent update` moves it. This is needed only after a merge that changed package
+   code; a merge of skills, docs or scripts needs nothing, because those are read from the main checkout.
+3. **A new session.** `AGENTS.md` and the session rules are read when a session starts, so a session that was
+   open during a merge still has the old ones.
+
+Nothing has to be generated first. The package facts (`.ai/facts/`) are committed, and `npm run check` fails
+when they do not match the code.
+
+### The session
+
+Start the `new-feature` skill:
 
 - Claude Code: `/new-feature <what you want>`
 - Pi: `scripts/pi-jbai` (the development agent), then `/skill:new-feature <what you want>`
@@ -89,19 +108,37 @@ whether to continue one or start something new.
 
 | # | Step | You | The agent |
 | --- | --- | --- | --- |
-| 1 | Start | Call the skill | Lists the requirements, checks what existing Pi plugins cover of them, names the type of change, reads that type's checklist and the code |
-| 2 | Questions | Choose the option, answer the questions | Shows the reuse decision and asks what the repository cannot answer, then writes `.ai/specs/<date>-<title>.md` |
-| 3 | Audit | Answer what the reviewer leaves to you | Up to three audits by a model from another family (`.ai/review-matrix`); after each, it asks you the findings only you can settle and revises the spec |
+| 1 | Start | Call the skill | Reads `AGENTS.md`, the facts index and the sheets of the packages involved, then the code. Lists the requirements, checks what existing Pi plugins cover of them, names the type of change and reads that type's checklist |
+| 2 | Questions | Choose the option and answer the questions, in one message | Shows the surface table and the reuse decision, and asks what the repository cannot answer. Then writes `.ai/specs/<date>-<title>.md`, with a "Surface changes" section: the commands, tools, saved entries and variables the feature adds or removes |
+| 3 | Audit | Answer what the reviewer leaves to you | Up to three audits by a model from another family (`.ai/review-matrix`), which also checks the spec's claims about what exists against the facts. After each, it asks you the findings only you can settle and revises the spec |
 | 4 | Approve | Say start, change something, or stop | Shows the spec, the last verdict and the open questions |
-| 5 | Implement, check, review | Nothing, unless a sub-agent is blocked | Commits the spec on `main`, then the `implement-spec` skill: a worktree, one implementer sub-agent per phase of the spec, `npm run check` and `npm test`, then Opus and Sol review at the same time and each ends with a verdict; "changes" from either sends both reports to a fixer sub-agent, for at most two rounds |
-| 6 | Test by hand | Try it in a new chat with `pi-junie-dev`, and in plain Pi when the spec has a "Check in plain Pi" section | `scripts/dev.sh air-test <worktree>` points the test entry at the worktree (`win-test` copies it to Windows when AIR runs there); `scripts/dev.sh cli-test <worktree>` runs it in plain Pi |
-| 7 | Merge | Say "merge" | The branch is synced with `main` in its worktree, the checks are rerun, then merged; `scripts/feature done <spec>` marks the spec implemented, which lets a spec that depends on it be approved |
+| 5 | Implement, check, review | Nothing, unless a sub-agent is blocked. `scripts/dev.sh agent why` tells you what a quiet session waits for | Commits the spec on `main`, then the `implement-spec` skill: a worktree, one implementer sub-agent per phase of the spec, each running `npm run facts` and committing the facts with its code. Then `npm run check` and `npm test`. Then Opus and Sol review at the same time, each holding the facts diff against the spec, and each ends with a verdict; "changes" from either sends both reports to a fixer sub-agent, for at most two rounds |
+| 6 | Report | Read the verdicts, the open findings, the "For the owner" items and the surface diff. Every line of that diff should be something you asked for | Shows them, with the output of `scripts/feature surface <spec>`, and offers the hand test |
+| 7 | Test by hand | Try it in a new chat with `pi-junie-dev`, and in plain Pi when the spec has a "Check in plain Pi" section. The steps cover everything the surface diff lists | `scripts/dev.sh air-test <worktree>` points the test entry at the worktree (`win-test` copies it to Windows when AIR runs there); `scripts/dev.sh cli-test <worktree>` runs it in plain Pi |
+| 8 | Merge | Say "merge" | The branch is synced with `main` in its worktree, the checks are rerun, then merged; `scripts/feature done <spec>` marks the spec implemented, which lets a spec that depends on it be approved |
+| 9 | After the merge | When the feature changed package code and you want it in the development agent: `scripts/dev.sh agent update`, then start `scripts/pi-jbai` again | Tells you so; it does not run the update itself |
+
+A session can end at any step. The spec's `Status:` line and the files in `.ai/runs/<spec name>/` hold the state:
+call the skill without text in a new chat to continue a draft, or `implement-spec <spec>` to continue an
+implementation.
+
+### Commands you may run yourself
+
+| Command | What it tells you |
+| --- | --- |
+| `scripts/feature list` | the specs and where each one stands |
+| `scripts/feature status <spec>` | its worktree, review round, verdicts and the next step |
+| `scripts/feature surface <spec>` | what its branch adds to or removes from the packages' surface |
+| `scripts/dev.sh agent why` | what the newest session of the development agent waits for, and for how long |
+| `scripts/dev.sh agent` | how far the development agent's copy is behind `main` |
+
+### Variations
 
 **Many features at once.** Point the skill at a document that lists features, for example
 `/skill:new-feature docs/acp-air-communication.md`. It lists the document's features against
 `docs/air-pi-feature-map.md`, you pick the rows, and a fresh sub-agent drafts a spec for each (two at a time; you can ask for up to 8). Those drafts ask
 you nothing and are not audited; their questions wait under "Open questions". Each draft then goes through the
-flow above one at a time: call the skill without text and pick it.
+table above one at a time: call the skill without text and pick it.
 
 **Reuse, alter or build.** Before a feature gets its type, the skill finds out what already exists
 (`.agents/skills/new-feature/references/reuse-decision.md`). It writes the feature as numbered requirements,
@@ -139,6 +176,7 @@ scripts/feature approve <spec>                # mark it approved and commit it o
 scripts/feature start <spec>                  # make its worktree and branch, or show the existing one
 scripts/feature review <spec> --model <id>    # one branch review by headless Pi, with a verdict
 scripts/feature status <spec>                 # worktree, review round, verdicts, next step
+scripts/feature surface <spec>                # what its branch changes in the packages' surface (see Package facts)
 scripts/feature reject <spec>                 # mark it rejected; the file stays
 scripts/feature done <spec>                   # after the merge: mark it implemented, commit that on main
 ```
