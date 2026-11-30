@@ -521,6 +521,31 @@ Stop-vs-clear during an active tool, remaining AIR scenarios and separate native
 interactive/headless hand checks are not claimed passed. The spec remains
 approved, not implemented; remaining gates and owner merge are still required.
 
+### P6 subsequent owner validation and merge authorization
+
+After the completion/clear evidence above, the owner reported an objective edit.
+Coordinator inspection confirmed the set request, updated active snapshot and
+matching `{}` (raw lines 3052/3053/3055), preserving goal identity, creation time,
+status, policy generation and $5 cap. Precise spending increased from $0.0091766
+to $0.01715405 rather than resetting; AIR's rounded-credit panel still displayed
+zero. This is attended edit evidence, not proof of every edit/race scenario.
+
+Persisted reopen/no-auto-resume remains **externally blocked**, not passed or
+failed: the owner identifies AIR's duplicate-session UI as a known external bug
+outside this task and instructs us not to fix it. Creating a different session
+was not a persisted reopen. Cap exhaustion, optional planning/cancel paths,
+managed-child live behavior, remaining recovery/idempotency and separate native
+interactive/headless hand checks of this AIR branch remain **unconfirmed**.
+
+The owner subsequently requested `lets merge it`, accepting these disclosed gaps
+as-is. This is acceptance to proceed, not evidence that missing checks passed.
+Current main `731ad7c` was integrated into the feature branch without conflicts or
+production changes from reviewed `17cb95e`. Final supported-runtime/actual-Node22
+automated gates and two fresh independent reviews remain required before the
+coordinator's authorized main merge; no automated failure or new major is waived.
+The spec remains approved here: post-merge `scripts/feature done` owns the
+implemented status. No additional live test is claimed by this preparation.
+
 ## Deferred work and research limits
 
 ACP v2; alternate goal backends; generic rendering/policy bus; CLI USD budgeting;

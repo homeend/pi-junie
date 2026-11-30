@@ -92,8 +92,13 @@ for now. `PI_AIR_JUNIE_COST=0` leaves it out.
   copy in plain Pi. ACP v2 goal support is not offered. Offline wire/actual-copy/fake-proxy tests cover the bridge.
   On reviewed build `17cb95e`, the owner reported AIR goal completion (coordinator verified complete snapshots)
   and explicit clear in a separate new session; the sanitized clear exchange is preserved in
-  `packages/bridge/test/fixtures/pi-junie-goal-clear.json`. Other AIR scenarios and separate native
-  interactive/headless hand checks remain gates; this is not a full hand-test pass.
+  `packages/bridge/test/fixtures/pi-junie-goal-clear.json`. A subsequent attended objective edit preserved
+  identity, start and precise spending (coordinator verified wire/transcript evidence). Persisted reopen is
+  externally blocked by a known AIR duplicate-session UI issue; cap exhaustion, planning/cancel, managed-child
+  live behavior, remaining recovery/idempotency and separate native interactive/headless checks of this AIR
+  branch remain unconfirmed. The owner requested merge with these disclosed gaps accepted as-is, not passed;
+  final automated checks and two fresh reviews remain required. This is not a full hand-test pass or an
+  implemented-status declaration.
 - Node binary: taken from `PATH`, otherwise the newest `~/.nvm` Node 24+. Override with `PI_AIR_NODE`.
 - Pi state for the bridge is kept apart from your `~/.pi/agent` (in `~/.pi/pi-junie/`), so your own Pi
   logins are never sent to AIR's proxy.

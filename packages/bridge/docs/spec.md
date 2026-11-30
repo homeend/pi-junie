@@ -596,6 +596,18 @@ repeated clear, Stop-vs-clear during an active tool, other AIR scenarios and sep
 checks are not claimed passed. The spec is not marked implemented; remaining validation and owner merge remain
 separate gates.
 
+Subsequent owner validation adds attended objective-edit evidence: coordinator inspection of set/snapshot/ack
+and native entries confirms preserved identity/start/status, policy generation/$5 cap and increasing precise
+spend ($0.0091766 → $0.01715405), not a reset. This does not establish every edit/race path. Persisted
+reopen/no-auto-resume is externally blocked by AIR's known duplicate-session UI (owner-directed external
+scope), not passed or failed. Cap exhaustion, optional planning/cancel, managed-child live behavior, remaining
+recovery/idempotency and separate native interactive/headless checks of this AIR branch remain unconfirmed.
+The owner requested `lets merge it`, accepting these disclosed gaps as-is rather than asserting they passed.
+Final supported-runtime/actual-Node22 automated gates and two fresh independent reviews still precede the
+coordinator's authorized main merge; automated failures/new majors are not waived. Main integration changed
+no production behavior from reviewed `17cb95e`. This status update is not a new live test or an implemented
+status; `scripts/feature done` owns that after main merge.
+
 ## 4. Testing: replay simulator
 
 - `scripts/extract-fixture.ts <acp-messages.jsonl> <name>` turns a recorded Junie session into
