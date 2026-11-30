@@ -1,5 +1,5 @@
 # Goal setup, state, and control in AIR
-Status: approved
+Status: implemented
 Depends on: .ai/specs/2026-11-26-goal-runtime-controls.md
 
 Type: Bridge change
