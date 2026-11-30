@@ -239,7 +239,9 @@ index, with a table of where every name lives; `packages.json` has the same fact
 
 `scripts/dev-tools/package-facts.mjs` writes it from the source with the TypeScript compiler; no model is
 involved and nothing is written by hand. What it cannot resolve to a name (a provider id that is computed at run
-time) is listed under "Not resolved" in the sheet.
+time, a setting whose environment variable comes from a table) is listed under "Not resolved" in the sheet. So
+a listed name is taken, and a name that is not listed still has to be searched for before it is called free.
+The launcher `bin/pi-air` is a shell script: the index lists it with the variables it reads.
 
 | Command | What it does |
 | --- | --- |

@@ -52,7 +52,7 @@ Generated from the source by `npm run facts`. Do not edit: change the code and r
 
 | Custom entry type | Where |
 | --- | --- |
-| `pi-codex-goal` | `src/goal-persistence.ts`, `src/goal-state-controller.ts` |
+| `pi-codex-goal` | `src/goal-accounting.ts`, `src/goal-delivery.ts`, `src/goal-persistence.ts`, `src/goal-state-controller.ts` |
 
 ## Environment variables it reads
 

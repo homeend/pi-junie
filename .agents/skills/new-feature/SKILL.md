@@ -34,7 +34,8 @@ the bridge provides it) and in `docs/eval-parity-plan.md` if it concerns headles
 is where to look, not proof: confirm it in the code, and for an AIR capability in its entry in
 `packages/bridge/src/compat/features.ts` (the `AIR_FEATURE_RULES` table in `.ai/facts/bridge.md`). A name the
 feature needs (a command, a tool, an environment variable, a session entry type) that is already in
-`.ai/facts/README.md`, "Where a name lives", is taken: reuse it or pick another. A feature with no row (one that is not an AIR feature) is normal.
+`.ai/facts/README.md`, "Where a name lives", is taken: reuse it or pick another. A name that is not listed
+is not proven free; search the code before the spec claims it. A feature with no row (one that is not an AIR feature) is normal.
 
 **Where it must work.** Read `references/surfaces.md` and write the surface table: each surface the feature must
 work in (plain Pi interactive, plain Pi headless, AIR), what provides its UI there, where its state is saved, how

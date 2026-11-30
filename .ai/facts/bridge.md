@@ -32,6 +32,18 @@ Generated from the source by `npm run facts`. Do not edit: change the code and r
 | `message_end` | `src/pi/stream-errors.ts` |
 | `tool_call` | `src/pi/backend.ts` |
 
+## Entries it saves in the session file
+
+| Custom entry type | Where |
+| --- | --- |
+| `pi-junie-goal-policy` | `src/pi/goal-cost-policy.ts` |
+
+## Entries of others it reads from the session file
+
+| Custom entry type | Where |
+| --- | --- |
+| `plan-mode-state` | `src/pi/plan-mode.ts` |
+
 ## Commands it offers to the client (AIR's command list)
 
 | Command | Kind | Description | Where |

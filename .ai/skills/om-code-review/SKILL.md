@@ -10,6 +10,9 @@
 ## Run the checklists (add)
 
 - The rules in `AGENTS.md`, above all the layer boundaries and "a replay test for everything AIR sees".
+- **Package facts.** `npm run facts:check` passes, and `npm run facts:diff -- <base commit>` shows only surface
+  changes the spec asks for (its "Surface changes" section). `.ai/facts/` is never edited by hand: a diff
+  there that `npm run facts` would not produce is a finding.
 - A new or changed AIR feature has its row in `docs/air-pi-feature-map.md` and its entry in
   `packages/bridge/src/compat/features.ts` updated in the same change.
 - Nothing from `acp-examples/` and no key, token or home path is added to a tracked file.

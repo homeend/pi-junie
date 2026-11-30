@@ -73,7 +73,28 @@
 					]
 				}
 			],
-			"entryTypes": []
+			"entryTypes": [
+				{
+					"name": "pi-junie-goal-policy",
+					"files": [
+						"packages/bridge/src/pi/goal-cost-policy.ts"
+					]
+				}
+			],
+			"entryTypesRead": [
+				{
+					"name": "pi-junie-goal-policy",
+					"files": [
+						"packages/bridge/src/pi/goal-cost-policy.ts"
+					]
+				},
+				{
+					"name": "plan-mode-state",
+					"files": [
+						"packages/bridge/src/pi/plan-mode.ts"
+					]
+				}
+			]
 		},
 		"commandsOfferedToClient": [
 			{
@@ -1336,8 +1357,22 @@
 				{
 					"name": "pi-codex-goal",
 					"files": [
+						"packages/goal/src/goal-accounting.ts",
+						"packages/goal/src/goal-delivery.ts",
 						"packages/goal/src/goal-persistence.ts",
 						"packages/goal/src/goal-state-controller.ts"
+					]
+				}
+			],
+			"entryTypesRead": [
+				{
+					"name": "pi-codex-goal",
+					"files": [
+						"packages/goal/src/continuation-scheduler.ts",
+						"packages/goal/src/goal-compaction.ts",
+						"packages/goal/src/goal-delivery.ts",
+						"packages/goal/src/goal-runtime-input-context-handlers.ts",
+						"packages/goal/src/state.ts"
 					]
 				}
 			]
@@ -1987,7 +2022,8 @@
 			"flags": [],
 			"messageRenderers": [],
 			"events": [],
-			"entryTypes": []
+			"entryTypes": [],
+			"entryTypesRead": []
 		},
 		"commandsOfferedToClient": [],
 		"environment": [
@@ -2152,20 +2188,143 @@
 						"packages/junie-config/src/index.ts"
 					]
 				}
+			],
+			"entryTypesRead": [
+				{
+					"name": "junie-config",
+					"files": [
+						"packages/junie-config/src/index.ts"
+					]
+				}
 			]
 		},
 		"commandsOfferedToClient": [],
 		"environment": [
 			{
+				"name": "ADD_PROJECT_STR",
+				"files": [
+					"packages/junie-config/src/behavior.ts"
+				]
+			},
+			{
+				"name": "FETCH_URL_ENABLED",
+				"files": [
+					"packages/junie-config/src/behavior.ts"
+				]
+			},
+			{
+				"name": "JUNIE_ANTHROPIC_API_KEY",
+				"files": [
+					"packages/junie-config/src/credentials.ts"
+				]
+			},
+			{
+				"name": "JUNIE_API_KEY",
+				"files": [
+					"packages/junie-config/src/credentials.ts"
+				]
+			},
+			{
+				"name": "JUNIE_EFFORT",
+				"files": [
+					"packages/junie-config/src/credentials.ts"
+				]
+			},
+			{
+				"name": "JUNIE_EXECUTION_MODE",
+				"files": [
+					"packages/junie-config/src/behavior.ts"
+				]
+			},
+			{
+				"name": "JUNIE_GOOGLE_API_KEY",
+				"files": [
+					"packages/junie-config/src/credentials.ts"
+				]
+			},
+			{
 				"name": "JUNIE_HOME",
 				"files": [
-					"packages/junie-config/src/index.ts"
+					"packages/junie-config/src/index.ts",
+					"packages/junie-config/src/profiles.ts"
 				]
 			},
 			{
 				"name": "JUNIE_LOG_PROMPT_USAGE",
 				"files": [
 					"packages/junie-config/src/index.ts"
+				]
+			},
+			{
+				"name": "JUNIE_MODEL",
+				"files": [
+					"packages/junie-config/src/credentials.ts"
+				]
+			},
+			{
+				"name": "JUNIE_OPENAI_API_KEY",
+				"files": [
+					"packages/junie-config/src/credentials.ts"
+				]
+			},
+			{
+				"name": "MAX_STEPS",
+				"files": [
+					"packages/junie-config/src/behavior.ts"
+				]
+			},
+			{
+				"name": "MODEL_MIX_ENABLED",
+				"files": [
+					"packages/junie-config/src/credentials.ts"
+				]
+			},
+			{
+				"name": "PRIMARY_MODEL",
+				"files": [
+					"packages/junie-config/src/credentials.ts"
+				]
+			},
+			{
+				"name": "PRIMARY_MODEL_MAX_TOKENS",
+				"files": [
+					"packages/junie-config/src/behavior.ts"
+				]
+			},
+			{
+				"name": "PRIMARY_MODEL_PARALLEL_TOOL_CALLS",
+				"files": [
+					"packages/junie-config/src/behavior.ts"
+				]
+			},
+			{
+				"name": "PRIMARY_MODEL_PROMPT_CACHE_ENABLED",
+				"files": [
+					"packages/junie-config/src/behavior.ts"
+				]
+			},
+			{
+				"name": "PRIMARY_MODEL_REASONING_EFFORT",
+				"files": [
+					"packages/junie-config/src/credentials.ts"
+				]
+			},
+			{
+				"name": "PRIMARY_MODEL_TEMPERATURE",
+				"files": [
+					"packages/junie-config/src/behavior.ts"
+				]
+			},
+			{
+				"name": "SUBAGENTS_ENABLED",
+				"files": [
+					"packages/junie-config/src/behavior.ts"
+				]
+			},
+			{
+				"name": "WEB_SEARCH_MODE",
+				"files": [
+					"packages/junie-config/src/behavior.ts"
 				]
 			}
 		],
@@ -2207,7 +2366,20 @@
 				"file": "packages/junie-config/src/usage.ts"
 			}
 		],
-		"notResolved": [],
+		"notResolved": [
+			{
+				"what": "environment read env[name]",
+				"file": "packages/junie-config/src/credentials.ts"
+			},
+			{
+				"what": "environment read env[name]",
+				"file": "packages/junie-config/src/profiles.ts"
+			},
+			{
+				"what": "environment read env[setting.env]",
+				"file": "packages/junie-config/src/settings.ts"
+			}
+		],
 		"files": [
 			{
 				"path": "src/behavior.ts",
@@ -2445,7 +2617,35 @@
 					]
 				}
 			],
-			"entryTypes": []
+			"entryTypes": [
+				{
+					"name": "junie-cost-plan-exhausted",
+					"files": [
+						"packages/junie-cost/src/model-mix/history.ts"
+					]
+				},
+				{
+					"name": "task-journal",
+					"files": [
+						"packages/junie-cost/src/task-journal.ts"
+					]
+				}
+			],
+			"entryTypesRead": [
+				{
+					"name": "junie-cost-plan-exhausted",
+					"files": [
+						"packages/junie-cost/src/model-mix/history.ts"
+					]
+				},
+				{
+					"name": "task-journal",
+					"files": [
+						"packages/junie-cost/src/compaction-summary.ts",
+						"packages/junie-cost/src/task-journal.ts"
+					]
+				}
+			]
 		},
 		"commandsOfferedToClient": [],
 		"environment": [
@@ -2813,7 +3013,8 @@
 			"flags": [],
 			"messageRenderers": [],
 			"events": [],
-			"entryTypes": []
+			"entryTypes": [],
+			"entryTypesRead": []
 		},
 		"commandsOfferedToClient": [],
 		"environment": [],
@@ -2884,7 +3085,8 @@
 			"flags": [],
 			"messageRenderers": [],
 			"events": [],
-			"entryTypes": []
+			"entryTypes": [],
+			"entryTypesRead": []
 		},
 		"commandsOfferedToClient": [],
 		"environment": [
@@ -2940,6 +3142,31 @@
 				"about": "",
 				"exports": [
 					"RunDetailsViewer"
+				]
+			}
+		]
+	},
+	"(launchers)": {
+		"name": "(launchers)",
+		"folder": "bin",
+		"files": [
+			{
+				"path": "bin/pi-air",
+				"about": "ACP entry point for JetBrains AIR. Register in ~/.jetbrains/acp.json:",
+				"exports": []
+			}
+		],
+		"environment": [
+			{
+				"name": "PI_AIR_LOG",
+				"files": [
+					"bin/pi-air"
+				]
+			},
+			{
+				"name": "PI_AIR_NODE",
+				"files": [
+					"bin/pi-air"
 				]
 			}
 		]

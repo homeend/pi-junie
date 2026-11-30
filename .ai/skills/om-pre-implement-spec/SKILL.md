@@ -3,6 +3,8 @@
 ## Context to read (add)
 
 - `AGENTS.md`: its rules, and in its Task Router every row the spec touches; read the files those rows name.
+- `.ai/facts/README.md` and the sheets of the packages the spec touches (generated from the code: what each
+  package registers, saves, reads and exports today).
 - The checklist of the spec's type in `.agents/skills/new-feature/references/`, and the repo's spec sections in
   `.ai/skills/om-spec-writing/SKILL.md`. A missing section or checklist item is a finding.
 
@@ -11,6 +13,10 @@
 Work out from the spec's requirements, not from its own labels, where the feature has to run and what it handles.
 Then check:
 
+- **Surface changes.** The spec has a "Surface changes" section. Hold it against `.ai/facts/`: a name it adds
+  that the facts already list is a finding; something it says exists that no sheet lists is a finding unless
+  you find it in the code (the sheets say under "Not resolved" what they could not name); a requirement that
+  needs a new command, tool, saved entry or environment variable the section does not list is a finding.
 - **Surfaces.** Does the feature run in plain Pi, in AIR, or both? The spec has the surface table of
   `references/surfaces.md` (or the line "Surfaces: AIR only") and it matches what the requirements need. Each
   surface in it has its UI, where its state is saved, a test and a hand check ("Check in AIR", "Check in plain

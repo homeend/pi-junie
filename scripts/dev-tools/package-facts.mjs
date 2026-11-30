@@ -160,9 +160,18 @@ const PI_REGISTRATIONS = { registerCommand: "commands", registerTool: "tools", r
 const WIRE_METHOD = /^(_[a-z][\w.-]*|[a-z][\w]*)\/[\w./-]+$/; // session/prompt, _jetbrains.ai/…, fs/read_text_file
 const ENV_NAME = /^[A-Z][A-Z0-9_]{2,}$/;
 
+/** True for `process.env` and for a name that stands for it: typed as the process environment, or called env. */
+function isEnvironment(node) {
+	if (!node) return false;
+	const text = node.getText();
+	if (text === "process.env") return true;
+	if (ts.isIdentifier(node) && /^(env|environment)$/i.test(text)) return true;
+	return /\bProcessEnv\b/.test(checker.typeToString(checker.getTypeAtLocation(node)));
+}
+
 function factsOf(dir) {
 	const manifest = manifests.get(dir);
-	const pi = { commands: [], tools: [], providers: [], shortcuts: [], flags: [], messageRenderers: [], events: [], entryTypes: [] };
+	const pi = { commands: [], tools: [], providers: [], shortcuts: [], flags: [], messageRenderers: [], events: [], entryTypes: [], entryTypesRead: [] };
 	const offered = []; // commands the code offers to a client as data: { name, description, kind }
 	const env = [];
 	const wire = [];
@@ -197,9 +206,9 @@ function factsOf(dir) {
 					} else {
 						unresolved.push({ what: `${method}(${short(first?.getText() ?? "", 60)})`, file });
 					}
-				} else if (method === "appendEntry" && first) {
+				} else if ((method === "appendEntry" || method === "appendCustomEntry") && first) {
 					const name = stringOf(first);
-					if (name) pi.entryTypes.push({ name, file }); else unresolved.push({ what: `appendEntry(${short(first.getText(), 60)})`, file });
+					if (name) pi.entryTypes.push({ name, file }); else unresolved.push({ what: `${method}(${short(first.getText(), 60)})`, file });
 				} else if (method === "on" && first) {
 					const receiverType = checker.typeToString(checker.getTypeAtLocation(receiver));
 					if (/ExtensionAPI/.test(receiverType) || (ts.isIdentifier(receiver) && receiver.text === "pi")) {
@@ -209,14 +218,35 @@ function factsOf(dir) {
 				}
 			}
 
-			// process.env.NAME, process.env["NAME"], and the same on anything typed as the process environment
+			// process.env.NAME, process.env["NAME"], env.NAME: a read of the environment, also through a parameter
+			// that stands for it. A read whose name is computed (env[setting.env]) is listed as not resolved.
 			if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
-				const name = ts.isPropertyAccessExpression(node) ? node.name.text : stringOf(node.argumentExpression);
-				if (name && ENV_NAME.test(name)) {
-					const owner = node.expression;
-					const ownerText = owner.getText();
-					if (ownerText === "process.env" || /ProcessEnv/.test(checker.typeToString(checker.getTypeAtLocation(owner)))) env.push({ name, file });
+				const owner = node.expression;
+				if (isEnvironment(owner)) {
+					const name = ts.isPropertyAccessExpression(node) ? node.name.text : stringOf(node.argumentExpression);
+					if (name && ENV_NAME.test(name)) env.push({ name, file });
+					else if (ts.isElementAccessExpression(node) && !name) unresolved.push({ what: `environment read ${short(node.getText(), 60)}`, file });
 				}
+			}
+			// value(env, "JUNIE_API_KEY"): a helper that is handed the environment and a variable name
+			if (ts.isCallExpression(node) && node.arguments.some(isEnvironment)) {
+				for (const arg of node.arguments) if (ts.isStringLiteralLike(arg) && ENV_NAME.test(arg.text)) env.push({ name: arg.text, file });
+			}
+			// { env: "MAX_STEPS" }: a table row that names the variable a setting comes from
+			if (ts.isPropertyAssignment(node) && node.name.getText() === "env" && ts.isStringLiteralLike(node.initializer) && ENV_NAME.test(node.initializer.text)) {
+				env.push({ name: node.initializer.text, file });
+			}
+
+			// { type: "custom", customType: X, … } written as data, and `entry.customType === X` read back
+			if (ts.isPropertyAssignment(node) && node.name.getText() === "customType") {
+				const name = stringOf(node.initializer);
+				if (name) pi.entryTypes.push({ name, file });
+			}
+			if (ts.isBinaryExpression(node) && [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken].includes(node.operatorToken.kind)) {
+				const sides = [node.left, node.right];
+				const access = sides.find((side) => ts.isPropertyAccessExpression(side) && side.name.text === "customType");
+				const name = access ? stringOf(sides.find((side) => side !== access)) : undefined;
+				if (name) pi.entryTypesRead.push({ name, file });
 			}
 
 			// { name: "stats", description: "…", kind: "builtin" }: a command handed to the client as data
@@ -280,6 +310,19 @@ function factsOf(dir) {
 	};
 }
 
+// ---------------------------------------------------------------- the launchers in bin/ (shell, not TypeScript)
+
+function launchers() {
+	const dir = join(ROOT, "bin");
+	if (!existsSync(dir)) return [];
+	return readdirSync(dir).sort(byText).filter((name) => statSync(join(dir, name)).isFile()).map((name) => {
+		const text = readFileSync(join(dir, name), "utf8");
+		const about = short(text.split("\n").filter((line) => line.startsWith("#") && !line.startsWith("#!")).map((line) => line.replace(/^#\s?/, ""))[0] ?? "", 200);
+		const environment = uniqueSorted([...text.matchAll(/\$\{?((?:PI|JUNIE)_[A-Z0-9_]+)/g)].map((m) => m[1]));
+		return { path: `bin/${name}`, about, environment };
+	});
+}
+
 // ---------------------------------------------------------------- rendering
 
 const code = (text) => `\`${String(text).replace(/`/g, "'")}\``;
@@ -318,6 +361,8 @@ function sheet(facts) {
 	section("Shortcuts and flags", named([...r.shortcuts, ...r.flags, ...r.messageRenderers], true));
 	section("Pi events it listens to", r.events.length ? table(["Event", "Where"], r.events.map((e) => [code(e.name), fileList(e.files)])) : "");
 	section("Entries it saves in the session file", r.entryTypes.length ? table(["Custom entry type", "Where"], r.entryTypes.map((e) => [code(e.name), fileList(e.files)])) : "");
+	const readOnly = r.entryTypesRead.filter((e) => !r.entryTypes.some((own) => own.name === e.name));
+	section("Entries of others it reads from the session file", readOnly.length ? table(["Custom entry type", "Where"], readOnly.map((e) => [code(e.name), fileList(e.files)])) : "");
 	section("Commands it offers to the client (AIR's command list)", facts.commandsOfferedToClient.length ? table(["Command", "Kind", "Description", "Where"], facts.commandsOfferedToClient.map((c) => [code(`/${c.name}`), c.kind, c.description, fileList(c.files)])) : "");
 	section("Protocol methods named in its ACP layer", facts.wireMethods.length ? table(["Method", "Where"], facts.wireMethods.map((m) => [code(m.name), fileList(m.files)])) : "");
 	section("Environment variables it reads", facts.environment.length ? table(["Variable", "Where"], facts.environment.map((e) => [code(e.name), fileList(e.files)])) : "");
@@ -345,7 +390,7 @@ function sheet(facts) {
 	return `${out.join("\n").replace(/\n+$/, "")}\n`;
 }
 
-function index(all) {
+function index(all, bins) {
 	const out = [
 		"# Package facts",
 		"",
@@ -375,8 +420,17 @@ function index(all) {
 		for (const e of f.registers.entryTypes) rows.push([e.name, "session entry type", f.name]);
 		for (const e of f.environment) rows.push([e.name, "environment variable", f.name]);
 	}
+	for (const bin of bins) for (const name of bin.environment) rows.push([name, "environment variable (launcher script)", bin.path]);
 	rows.sort((a, b) => byText(a[0].replace(/^\//, "") + a[2], b[0].replace(/^\//, "") + b[2]));
 	out.push(table(["Name", "What", "Package"], rows.map(([name, what, pkg]) => [code(name), what, code(pkg)])), "");
+	out.push(
+		"A name in this table is taken. A name that is not in it is not proven free: the script lists only what it",
+		"can read from the code, and each sheet says under \"Not resolved\" which reads and registrations it could not",
+		"name (a provider id built at run time, a setting whose variable comes from a table). Search the code before",
+		"you claim a name is unused.",
+		"",
+	);
+	if (bins.length) out.push("## Launchers", "", table(["Script", "What its top comment says", "Environment variables"], bins.map((b) => [code(b.path), b.about, b.environment.map(code).join(", ")])), "");
 	return out.join("\n");
 }
 
@@ -393,6 +447,7 @@ function surfaceLines(facts) {
 	add("flag", facts.registers?.flags);
 	add("Pi event listened to", facts.registers?.events);
 	add("session entry type", facts.registers?.entryTypes);
+	add("session entry type read", facts.registers?.entryTypesRead);
 	add("command offered to AIR", facts.commandsOfferedToClient, (c) => `/${c.name} (${c.kind})`);
 	add("protocol method", facts.wireMethods);
 	add("environment variable", facts.environment);
@@ -419,6 +474,7 @@ function diffAgainst(base, current) {
 		console.log(`No package facts at ${base} (they did not exist there yet), so there is nothing to compare with.`);
 		return;
 	}
+	delete before["(launchers)"];
 	const now = Object.fromEntries(current.map((f) => [f.name, f]));
 	const out = [];
 	for (const name of uniqueSorted([...Object.keys(before), ...Object.keys(now)])) {
@@ -451,9 +507,10 @@ if (DIFF_BASE) {
 // ---------------------------------------------------------------- write or check
 
 const all = packageDirs.map(factsOf);
+const bins = launchers();
 const wanted = new Map([
-	["README.md", index(all)],
-	["packages.json", `${JSON.stringify(Object.fromEntries(all.map((f) => [f.name, f])), null, "\t")}\n`],
+	["README.md", index(all, bins)],
+	["packages.json", `${JSON.stringify({ ...Object.fromEntries(all.map((f) => [f.name, f])), "(launchers)": { name: "(launchers)", folder: "bin", files: bins.map((b) => ({ path: b.path, about: b.about, exports: [] })), environment: bins.flatMap((b) => b.environment.map((name) => ({ name, files: [b.path] }))) } }, null, "\t")}\n`],
 	...all.map((f) => [`${f.folder.split("/").pop()}.md`, sheet(f)]),
 ]);
 const present = existsSync(OUT) ? readdirSync(OUT).sort(byText) : [];

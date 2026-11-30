@@ -17,7 +17,8 @@ to write or the note that your answer is saved as the report.
    changes" section, when it has one):
    - a line the spec does not ask for is a finding (major when it is a command, a tool, a capability, a saved
      entry or an environment variable; minor when it is an export);
-   - something the spec asks for that is missing from the list is a finding;
+   - something the spec asks for that is missing from the list is a finding, unless you find it in the code
+     and the sheet names it under "Not resolved";
    - a new command, capability or environment variable must also be in the documents `AGENTS.md` names for it
      (`docs/air-pi-feature-map.md`, the package's README).
    `npm run facts:check` must pass: stale facts are a major.

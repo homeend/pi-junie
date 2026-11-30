@@ -34,8 +34,27 @@ Generated from the source by `npm run facts`. Do not edit: change the code and r
 
 | Variable | Where |
 | --- | --- |
-| `JUNIE_HOME` | `src/index.ts` |
+| `ADD_PROJECT_STR` | `src/behavior.ts` |
+| `FETCH_URL_ENABLED` | `src/behavior.ts` |
+| `JUNIE_ANTHROPIC_API_KEY` | `src/credentials.ts` |
+| `JUNIE_API_KEY` | `src/credentials.ts` |
+| `JUNIE_EFFORT` | `src/credentials.ts` |
+| `JUNIE_EXECUTION_MODE` | `src/behavior.ts` |
+| `JUNIE_GOOGLE_API_KEY` | `src/credentials.ts` |
+| `JUNIE_HOME` | `src/index.ts`, `src/profiles.ts` |
 | `JUNIE_LOG_PROMPT_USAGE` | `src/index.ts` |
+| `JUNIE_MODEL` | `src/credentials.ts` |
+| `JUNIE_OPENAI_API_KEY` | `src/credentials.ts` |
+| `MAX_STEPS` | `src/behavior.ts` |
+| `MODEL_MIX_ENABLED` | `src/credentials.ts` |
+| `PRIMARY_MODEL` | `src/credentials.ts` |
+| `PRIMARY_MODEL_MAX_TOKENS` | `src/behavior.ts` |
+| `PRIMARY_MODEL_PARALLEL_TOOL_CALLS` | `src/behavior.ts` |
+| `PRIMARY_MODEL_PROMPT_CACHE_ENABLED` | `src/behavior.ts` |
+| `PRIMARY_MODEL_REASONING_EFFORT` | `src/credentials.ts` |
+| `PRIMARY_MODEL_TEMPERATURE` | `src/behavior.ts` |
+| `SUBAGENTS_ENABLED` | `src/behavior.ts` |
+| `WEB_SEARCH_MODE` | `src/behavior.ts` |
 
 ## Names and lists the code declares as data
 
@@ -45,6 +64,14 @@ Generated from the source by `npm run facts`. Do not edit: change the code and r
 - `API_TYPES` in `src/profiles.ts`: `OpenAICompletion`, `OpenAIResponses`, `Google`, `Anthropic`
 - `SECRET_PLACEHOLDER` in `src/settings.ts`: `<set>`
 - `MAX_TRACKED_PROMPTS` in `src/usage.ts`: `100`
+
+## Not resolved
+
+The script could not turn these into a name; read the file.
+
+- `environment read env[name]` in `src/credentials.ts`
+- `environment read env[name]` in `src/profiles.ts`
+- `environment read env[setting.env]` in `src/settings.ts`
 
 ## Files
 

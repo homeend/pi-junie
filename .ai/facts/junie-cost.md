@@ -43,6 +43,13 @@ Generated from the source by `npm run facts`. Do not edit: change the code and r
 | `tool_result` | `src/index.ts` |
 | `turn_end` | `src/index.ts` |
 
+## Entries it saves in the session file
+
+| Custom entry type | Where |
+| --- | --- |
+| `junie-cost-plan-exhausted` | `src/model-mix/history.ts` |
+| `task-journal` | `src/task-journal.ts` |
+
 ## Environment variables it reads
 
 | Variable | Where |

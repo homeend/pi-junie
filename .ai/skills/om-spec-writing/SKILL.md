@@ -3,6 +3,8 @@
 ## Context to read (add)
 
 - `AGENTS.md`, then the checklist for this change's type in `.agents/skills/new-feature/references/`.
+- `.ai/facts/README.md` and the sheet of each package the feature touches: generated from the code, they say what
+  each package registers, saves, reads and exports today.
 - `docs/air-pi-feature-map.md` for the feature's row, and `packages/bridge/docs/spec.md` for the bridge's behaviour.
 - For anything AIR shows: how Junie does it. Look for a recording in `acp-examples/` (git-ignored, contains keys:
   never quote headers or tokens from it) and for an existing fixture in `packages/bridge/test/fixtures/`.
@@ -26,6 +28,10 @@ Every spec for this repository also has:
   options with the reason each was rejected or chosen, what we take on, and the user's decision
   (`.agents/skills/new-feature/references/reuse-decision.md`). For a change that only concerns how the bridge
   presents something: one line saying so.
+- **Surface changes**: per package, the commands, tools, providers, Pi events, session entry types, environment
+  variables, protocol methods, capability rules and import paths the feature adds, changes or removes, named as
+  the fact sheets name them; or "none". The reviewers hold the branch against this list
+  (`scripts/feature surface <spec>`).
 - **Source of behaviour**: Pi core, a Pi plugin (name and version) or bridge code, as in the feature map.
 - **First test**: the replay or unit test that is written before the implementation, by file name.
 - **Layers touched**: which of `core`, `acp`, `pi`, `compat` change, and that the boundaries in
