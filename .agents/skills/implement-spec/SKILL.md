@@ -117,8 +117,10 @@ Read the newest report of each reviewer and `<files>/for-the-owner.md` if it exi
 order:
 
 1. Each reviewer's verdict, and every open blocker and major in one line each.
-2. What only they can decide or do: the "For the owner" items and every deviation from the spec.
-3. The branch, the worktree and the number of fix rounds used.
+2. What the branch changes in the packages' surface: run `scripts/feature surface <spec>` and show its output
+   as it is. This is what the user will see new or gone when they test.
+3. What only they can decide or do: the "For the owner" items and every deviation from the spec.
+4. The branch, the worktree and the number of fix rounds used.
 
 Then:
 
@@ -130,7 +132,8 @@ Then:
 ## 8. Merge
 
 Only after the hand test, and only when the user says "merge". Before you ask for that word, in the worktree:
-merge `main` into the branch if `main` moved, resolve conflicts there, run the checks of step 4 again. On
+merge `main` into the branch if `main` moved, resolve conflicts there (a conflict in `.ai/facts/` is never
+resolved by hand: take either side, run `npm run facts`, commit), run the checks of step 4 again. On
 "merge", in the main checkout: merge the branch, then `scripts/feature done <spec>`, then remove the worktree
 with the command it prints.
 

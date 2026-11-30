@@ -8,6 +8,8 @@
 #   scripts/feature start <spec>                  make the spec's worktree and branch (or show the existing one)
 #   scripts/feature review <spec> --model <id>    one review of the spec's branch by headless Pi, with a verdict
 #   scripts/feature status <spec>                 worktree, review round, verdicts and the next step
+#   scripts/feature surface <spec>                what the branch changes in the packages' surface (commands, tools,
+#                                                 events, saved entries, environment variables, exports), from .ai/facts
 #   scripts/feature reject <spec>                 mark a spec rejected (the file stays)
 #   scripts/feature done <spec>                   after its branch is merged: mark it implemented and commit that
 #
@@ -179,6 +181,9 @@ implementation go wrong.
   timeout "$PI_TIMEOUT" "$PI" --print --no-session --model "$reviewer" --tools "$REVIEWER_TOOLS" \
     --skill ".agents/skills/om-pre-implement-spec" "Use the om-pre-implement-spec skill on the spec at $spec.
 Report only: change, commit and stash nothing.
+What the packages register, save, read and export today is in .ai/facts/ (README.md is the index, one sheet per
+package, generated from the code). Check what the spec says exists or is missing against those sheets, and name
+a contradiction as a finding.
 ${earlier}The writer works with the user in a chat. Start a finding with NEEDS USER: when only the user can settle it
 (a decision about scope or behaviour, a recording that has to be made, access you do not have).
 An open question does not block approval when the spec lists it and makes it the first task.
@@ -357,6 +362,15 @@ ${earlier}You cannot write files here: give the full report as your answer. It i
   say "VERDICT: $(verdict_of "$report")"
 }
 
+# What the branch adds to or removes from the packages' surface, from the package facts (.ai/facts).
+cmd_surface() {
+  local spec wt base
+  spec="$(resolve_spec "${1:-}")" || exit 1
+  wt="$(need_worktree "$spec")"; base="$(state_get "$spec" base)"
+  [[ -f "$wt/scripts/dev-tools/package-facts.mjs" ]] || die "the branch has no package facts script; merge main into it first"
+  (cd "$wt" && node scripts/dev-tools/package-facts.mjs --diff "$base")
+}
+
 cmd_status() {
   local spec wt dir n m label f v base all="" open=0 none=0 missing=0
   spec="$(resolve_spec "${1:-}")" || exit 1
@@ -426,5 +440,6 @@ case "${ARGS[0]:-list}" in
   reject) cmd_reject "${ARGS[1]:-}" ;;
   done)   cmd_done "${ARGS[1]:-}" ;;
   status) cmd_status "${ARGS[1]:-}" ;;
+  surface) cmd_surface "${ARGS[1]:-}" ;;
   *)      die "unknown command: ${ARGS[0]} (see --help)" ;;
 esac

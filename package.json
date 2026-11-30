@@ -7,7 +7,10 @@
     "packages/*"
   ],
   "scripts": {
-    "check": "npm run check --workspaces --if-present",
+    "facts": "node scripts/dev-tools/package-facts.mjs",
+    "facts:check": "node scripts/dev-tools/package-facts.mjs --check",
+    "facts:diff": "node scripts/dev-tools/package-facts.mjs --diff",
+    "check": "npm run facts:check && npm run check --workspaces --if-present",
     "test": "npm run test --workspaces --if-present"
   },
   "devDependencies": {

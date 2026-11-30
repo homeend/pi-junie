@@ -6,7 +6,9 @@ answer questions during this run. Your whole result is one new file under `.ai/s
 You were given: the feature's name, the source file, and the section (heading and line range) that describes it.
 
 1. Read `AGENTS.md`. Read only your section of the source file, not the whole file.
-2. Find the feature in `docs/air-pi-feature-map.md` and in the code. Check what pi-junie already does for it.
+2. Read `.ai/facts/README.md` (generated: what each package registers, saves, reads and exports) and the sheet
+   of each package the feature could touch. Then find the feature in `docs/air-pi-feature-map.md` and in the
+   code. Check what pi-junie already does for it.
 3. Write the surface table (`.agents/skills/new-feature/references/surfaces.md`), read `credentials.md` if the
    feature handles a key, then classify the change and read its checklist, as in step 2 of
    `.agents/skills/new-feature/SKILL.md`.
@@ -18,6 +20,8 @@ You were given: the feature's name, the source file, and the section (heading an
    - a "Source" section: the source file's repository path, the section heading, and a short quote of the lines
      the spec rests on, so the spec can be read without the source;
    - every item of the checklist as a task or an acceptance check;
+   - a "Surface changes" section: the commands, tools, events, session entry types, environment variables and
+     import paths the feature adds, changes or removes, per package, or "none";
    - a "Reuse decision" section with the requirements, the candidates and the line "Coverage not checked yet";
    - cover only what pi-junie does not do yet; say in one line what already exists;
    - an "Open questions" section with everything you would have asked the user, numbered, each with the answer you

@@ -21,7 +21,9 @@ show, what must work in a headless run. Requirements you are unsure of go to the
 - **The client**: whether AIR already has a dialog for it and only calls the agent through a protocol method
   (`docs/acp-air-communication.md`; `surfaces.md`, "AIR may already own the UI").
 - The feature's row and notes in `docs/air-pi-feature-map.md`.
-- The packages in `packages/` and the plugins the bridge already supports (`packages/bridge/src/pi/`).
+- The packages in `packages/` and the plugins the bridge already supports (`packages/bridge/src/pi/`). Start
+  from `.ai/facts/README.md` and the packages' sheets: they list every command, tool, event and saved entry our
+  own packages have today, and the plugin names and tool lists the bridge knows (`.ai/facts/bridge.md`).
 - npm: `npm search --json "keywords:pi-package <words>"` with two or three wordings of the feature.
 
 List each plugin candidate with version, licence, weekly downloads and last publish date. No plugin candidate:

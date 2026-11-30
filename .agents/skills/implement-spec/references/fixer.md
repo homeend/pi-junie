@@ -8,7 +8,8 @@ files folder. An `owner-note.md` in the prompt holds the owner's decisions; they
 2. Fix every blocker and major, each with a test that fails without the fix. Fix a minor when it is cheap.
 3. Leave "For the owner" items alone. If a finding is wrong, do not change the code for it; say why in the reply.
 4. Two reports may name the same problem: fix it once and list both ids.
-5. Run `npm run check && npm test` until both pass.
+5. Run `npm run facts` and commit what it changed in `.ai/facts/` with the fix; never edit those files by hand.
+   Then run `npm run check && npm test` until both pass.
 6. Commit on this branch. Do not push, do not touch `main`, do not start sub-agents or reviewers.
 
 After review reports, write `fix-reply-<round>.md` in the files folder: one line per finding id with

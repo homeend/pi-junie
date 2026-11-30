@@ -45,7 +45,8 @@ The AIR steps (2 to 5) apply only when the spec has a "Check in AIR" section.
    or update it as the first rule below says.
 3. **Write the test steps** from the spec's "Check in AIR" section: what to click or type, in order, and what
    should appear. Add what must still work around the feature (a normal chat, a tool call with a permission
-   prompt).
+   prompt). Run `scripts/feature surface <spec>` and make sure every command, tool and capability it lists as
+   added has a step, and every one it lists as removed has a step that shows it is gone.
 4. **Make AIR load the build, and prove it from the log before the user tests.** AIR keeps one bridge process
    per agent entry and reuses it for new chats, so after `win-test` (new files) the process has to be restarted:
    ask the user to restart the agent or the IDE. Do not stop it yourself. Then read the log

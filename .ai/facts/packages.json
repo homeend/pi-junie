@@ -1,0 +1,2947 @@
+{
+	"pi-junie": {
+		"name": "pi-junie",
+		"version": "0.1.0",
+		"folder": "packages/bridge",
+		"description": "ACP bridge that runs Pi as an agent of JetBrains AIR",
+		"role": "not a Pi package: the ACP agent that AIR starts",
+		"pi": null,
+		"entryPoints": null,
+		"node": null,
+		"usesWorkspacePackages": [
+			"pi-junie-config",
+			"pi-junie-cost",
+			"pi-junie-goal",
+			"pi-junie-jetbrains-ai",
+			"pi-junie-run-details"
+		],
+		"usesPiPackages": [
+			"@earendil-works/pi-agent-core",
+			"@earendil-works/pi-ai",
+			"@earendil-works/pi-coding-agent"
+		],
+		"scripts": [
+			"check",
+			"test"
+		],
+		"registers": {
+			"commands": [],
+			"tools": [
+				{
+					"name": "ask_user",
+					"description": "Ask the user one or more questions simultaneously. Each question can be a free-form text question, a choice question (single or multi-select), or both. All que…",
+					"files": [
+						"packages/bridge/src/pi/ask-user.ts"
+					]
+				},
+				{
+					"name": "execute_tool",
+					"description": "Controls the connected JetBrains IDE. Use only when explicitly instructed by the user or by a skill you have already read because it is relevant to the user's …",
+					"files": [
+						"packages/bridge/src/pi/junie-compat.ts"
+					]
+				}
+			],
+			"providers": [
+				{
+					"name": "AIR JetBrains AI",
+					"files": [
+						"packages/bridge/src/pi/backend.ts"
+					]
+				}
+			],
+			"shortcuts": [],
+			"flags": [],
+			"messageRenderers": [],
+			"events": [
+				{
+					"name": "before_agent_start",
+					"files": [
+						"packages/bridge/src/pi/subagents.ts"
+					]
+				},
+				{
+					"name": "message_end",
+					"files": [
+						"packages/bridge/src/pi/stream-errors.ts"
+					]
+				},
+				{
+					"name": "tool_call",
+					"files": [
+						"packages/bridge/src/pi/backend.ts"
+					]
+				}
+			],
+			"entryTypes": []
+		},
+		"commandsOfferedToClient": [
+			{
+				"name": "compact",
+				"kind": "builtin",
+				"description": "Summarize the conversation so far to free up context",
+				"files": [
+					"packages/bridge/src/pi/backend.ts"
+				]
+			},
+			{
+				"name": "goal",
+				"kind": "goal",
+				"description": "Set a goal to keep pursuing. Clear saved goals with /goal clear.",
+				"files": [
+					"packages/bridge/src/pi/backend.ts"
+				]
+			},
+			{
+				"name": "new",
+				"kind": "new_session",
+				"description": "Open a new empty chat",
+				"files": [
+					"packages/bridge/src/pi/backend.ts"
+				]
+			},
+			{
+				"name": "plan",
+				"kind": "plan_mode",
+				"description": "Switch to plan mode with an optional task, or leave it with /plan off",
+				"files": [
+					"packages/bridge/src/pi/backend.ts"
+				]
+			},
+			{
+				"name": "run-details",
+				"kind": "builtin",
+				"description": "Show process, session and logging details",
+				"files": [
+					"packages/bridge/src/pi/backend.ts"
+				]
+			},
+			{
+				"name": "stats",
+				"kind": "builtin",
+				"description": "Tokens and cost of this chat: per model and per prompt",
+				"files": [
+					"packages/bridge/src/pi/backend.ts"
+				]
+			}
+		],
+		"environment": [
+			{
+				"name": "JUNIE_HOME",
+				"files": [
+					"packages/bridge/src/pi/backend.ts"
+				]
+			},
+			{
+				"name": "JUNIE_LOG_PROMPT_USAGE",
+				"files": [
+					"packages/bridge/src/pi/backend.ts"
+				]
+			},
+			{
+				"name": "PI_AIR_DEBUG",
+				"files": [
+					"packages/bridge/src/main.ts"
+				]
+			},
+			{
+				"name": "PI_AIR_GOAL",
+				"files": [
+					"packages/bridge/src/main.ts",
+					"packages/bridge/src/pi/goal-runtime.ts"
+				]
+			},
+			{
+				"name": "PI_AIR_JUNIE_COST",
+				"files": [
+					"packages/bridge/src/main.ts"
+				]
+			},
+			{
+				"name": "PI_AIR_JUNIE_EXECUTE_TOOL",
+				"files": [
+					"packages/bridge/src/main.ts"
+				]
+			},
+			{
+				"name": "PI_AIR_LOG",
+				"files": [
+					"packages/bridge/src/main.ts"
+				]
+			},
+			{
+				"name": "PI_AIR_PLUGINS",
+				"files": [
+					"packages/bridge/src/main.ts",
+					"packages/bridge/src/pi/goal-runtime.ts"
+				]
+			},
+			{
+				"name": "PI_AIR_RUN_DETAILS",
+				"files": [
+					"packages/bridge/src/main.ts"
+				]
+			},
+			{
+				"name": "PI_AIR_TRUST_PROJECT",
+				"files": [
+					"packages/bridge/src/main.ts"
+				]
+			},
+			{
+				"name": "PI_AIR_WELCOME",
+				"files": [
+					"packages/bridge/src/main.ts"
+				]
+			},
+			{
+				"name": "PI_AIR_WIRE",
+				"files": [
+					"packages/bridge/src/main.ts"
+				]
+			},
+			{
+				"name": "PI_CODING_AGENT_SESSION_DIR",
+				"files": [
+					"packages/bridge/src/pi/backend.ts"
+				]
+			}
+		],
+		"wireMethods": [
+			{
+				"name": "_auth/status_update",
+				"files": [
+					"packages/bridge/src/acp/agent.ts"
+				]
+			},
+			{
+				"name": "_session/goal",
+				"files": [
+					"packages/bridge/src/acp/goal.ts"
+				]
+			},
+			{
+				"name": "_session/steering",
+				"files": [
+					"packages/bridge/src/acp/agent.ts"
+				]
+			},
+			{
+				"name": "elicitation/create",
+				"files": [
+					"packages/bridge/src/acp/agent.ts"
+				]
+			},
+			{
+				"name": "providers/disable",
+				"files": [
+					"packages/bridge/src/acp/agent.ts"
+				]
+			},
+			{
+				"name": "providers/list",
+				"files": [
+					"packages/bridge/src/acp/agent.ts"
+				]
+			},
+			{
+				"name": "providers/set",
+				"files": [
+					"packages/bridge/src/acp/agent.ts"
+				]
+			},
+			{
+				"name": "session/cancel",
+				"files": [
+					"packages/bridge/src/acp/agent.ts"
+				]
+			},
+			{
+				"name": "session/close",
+				"files": [
+					"packages/bridge/src/acp/agent.ts"
+				]
+			},
+			{
+				"name": "session/fork",
+				"files": [
+					"packages/bridge/src/acp/agent.ts"
+				]
+			},
+			{
+				"name": "session/list",
+				"files": [
+					"packages/bridge/src/acp/agent.ts"
+				]
+			},
+			{
+				"name": "session/load",
+				"files": [
+					"packages/bridge/src/acp/agent.ts"
+				]
+			},
+			{
+				"name": "session/new",
+				"files": [
+					"packages/bridge/src/acp/agent.ts"
+				]
+			},
+			{
+				"name": "session/prompt",
+				"files": [
+					"packages/bridge/src/acp/agent.ts"
+				]
+			},
+			{
+				"name": "session/request_permission",
+				"files": [
+					"packages/bridge/src/acp/agent.ts"
+				]
+			},
+			{
+				"name": "session/resume",
+				"files": [
+					"packages/bridge/src/acp/agent.ts"
+				]
+			},
+			{
+				"name": "session/set_config_option",
+				"files": [
+					"packages/bridge/src/acp/agent.ts"
+				]
+			},
+			{
+				"name": "session/update",
+				"files": [
+					"packages/bridge/src/acp/agent.ts"
+				]
+			}
+		],
+		"constants": [
+			{
+				"name": "STEERING_METHOD",
+				"value": "_session/steering",
+				"file": "packages/bridge/src/acp/agent.ts"
+			},
+			{
+				"name": "BRAVE_CONFIG_ID",
+				"value": "brave_mode",
+				"file": "packages/bridge/src/acp/codec.ts"
+			},
+			{
+				"name": "ECO_CONFIG_ID",
+				"value": "eco",
+				"file": "packages/bridge/src/acp/codec.ts"
+			},
+			{
+				"name": "EFFORT_CONFIG_ID",
+				"value": "effort",
+				"file": "packages/bridge/src/acp/codec.ts"
+			},
+			{
+				"name": "MODEL_CONFIG_ID",
+				"value": "model",
+				"file": "packages/bridge/src/acp/codec.ts"
+			},
+			{
+				"name": "MODE_CONFIG_ID",
+				"value": "mode",
+				"file": "packages/bridge/src/acp/codec.ts"
+			},
+			{
+				"name": "PERMISSION_OPTIONS",
+				"value": [
+					{
+						"optionId": "allow_once",
+						"name": "Allow once",
+						"kind": "allow_once"
+					},
+					{
+						"optionId": "allow_always",
+						"name": "Allow for this chat",
+						"kind": "allow_always"
+					},
+					{
+						"optionId": "reject",
+						"name": "Reject",
+						"kind": "reject_once"
+					}
+				],
+				"file": "packages/bridge/src/acp/codec.ts"
+			},
+			{
+				"name": "AGENT_FILE_CHANGE_REPORT",
+				"value": "agentFileChangeReport",
+				"file": "packages/bridge/src/acp/file-changes.ts"
+			},
+			{
+				"name": "GOAL_METHOD",
+				"value": "_session/goal",
+				"file": "packages/bridge/src/acp/goal.ts"
+			},
+			{
+				"name": "PROTOCOL_VERSION",
+				"value": 1,
+				"file": "packages/bridge/src/acp/wire.ts"
+			},
+			{
+				"name": "AIR_FEATURE_RULES",
+				"value": [
+					{
+						"feature": "nativeSubagentSessions",
+						"description": "Child sessions for subagents",
+						"requires": [
+							{
+								"plugin": "@tintinweb/pi-subagents",
+								"minVersion": "0.26.0"
+							}
+						],
+						"status": "available"
+					},
+					{
+						"feature": "customInstructions",
+						"description": "Session instructions from AIR on session/new",
+						"requires": [],
+						"status": "planned"
+					},
+					{
+						"feature": "providerModels",
+						"description": "_providers/models catalog probe",
+						"requires": [],
+						"status": "planned"
+					},
+					{
+						"feature": "sessionIndex",
+						"description": "Session list with AIR metadata",
+						"requires": [],
+						"status": "planned"
+					},
+					{
+						"feature": "planFile",
+						"description": "Plan files linked to plan updates",
+						"requires": [
+							{
+								"plugin": "plan-mode"
+							}
+						],
+						"status": "planned"
+					},
+					{
+						"feature": "agentFileChangeReport",
+						"description": "Changed-file reports after a turn",
+						"requires": [],
+						"status": "available"
+					}
+				],
+				"file": "packages/bridge/src/compat/features.ts"
+			},
+			{
+				"name": "ASK_USER_TOOL",
+				"value": "ask_user",
+				"file": "packages/bridge/src/pi/ask-user.ts"
+			},
+			{
+				"name": "DEFAULT_DISCOVERY_TIMEOUT_MS",
+				"value": 5000,
+				"file": "packages/bridge/src/pi/discovery.ts"
+			},
+			{
+				"name": "GOAL_POLICY_ENTRY",
+				"value": "pi-junie-goal-policy",
+				"file": "packages/bridge/src/pi/goal-cost.ts"
+			},
+			{
+				"name": "FLAG_ECO_MODE_IMPLEMENTATION",
+				"value": "ECO_MODE_IMPLEMENTATION",
+				"file": "packages/bridge/src/pi/ingrazzio.ts"
+			},
+			{
+				"name": "FLAG_JUNIE_MIXES",
+				"value": "JUNIE_MIXES",
+				"file": "packages/bridge/src/pi/ingrazzio.ts"
+			},
+			{
+				"name": "IDE_ROUTER_MCP_NAME",
+				"value": "mcp__jetbrains_air_ide__execute_tool",
+				"file": "packages/bridge/src/pi/junie-compat.ts"
+			},
+			{
+				"name": "IDE_ROUTER_TOOL",
+				"value": "execute_tool",
+				"file": "packages/bridge/src/pi/junie-compat.ts"
+			},
+			{
+				"name": "IDE_SERVER",
+				"value": "jetbrains_air_ide",
+				"file": "packages/bridge/src/pi/junie-compat.ts"
+			},
+			{
+				"name": "PLAN_COMPLETE_TOOL",
+				"value": "plan_mode_complete",
+				"file": "packages/bridge/src/pi/plan-mode.ts"
+			},
+			{
+				"name": "PLAN_MODE_PLUGIN",
+				"value": "@narumitw/pi-plan-mode",
+				"file": "packages/bridge/src/pi/plan-mode.ts"
+			},
+			{
+				"name": "PLAN_MODE_TOOLS",
+				"value": [
+					"plan_mode_complete",
+					"plan_mode_question"
+				],
+				"file": "packages/bridge/src/pi/plan-mode.ts"
+			},
+			{
+				"name": "REVIEW_PLAN_ID",
+				"value": "plan",
+				"file": "packages/bridge/src/pi/plan-mode.ts"
+			},
+			{
+				"name": "ECO_PLANNING_TOOLS",
+				"value": [
+					"create_plan",
+					"report_plan"
+				],
+				"file": "packages/bridge/src/pi/plugins.ts"
+			},
+			{
+				"name": "GOAL_PLUGIN",
+				"value": "pi-junie-goal",
+				"file": "packages/bridge/src/pi/plugins.ts"
+			},
+			{
+				"name": "GOAL_TOOLS",
+				"value": [
+					"get_goal",
+					"create_goal",
+					"update_goal"
+				],
+				"file": "packages/bridge/src/pi/plugins.ts"
+			},
+			{
+				"name": "JUNIE_COST_PLUGIN",
+				"value": "pi-junie-cost",
+				"file": "packages/bridge/src/pi/plugins.ts"
+			},
+			{
+				"name": "ORIGINAL_GOAL_PLUGIN",
+				"value": "pi-codex-goal",
+				"file": "packages/bridge/src/pi/plugins.ts"
+			},
+			{
+				"name": "SUBAGENTS_PLUGIN",
+				"value": "@tintinweb/pi-subagents",
+				"file": "packages/bridge/src/pi/plugins.ts"
+			},
+			{
+				"name": "SUBAGENT_TOOLS",
+				"value": [
+					"Agent",
+					"get_subagent_result",
+					"steer_subagent"
+				],
+				"file": "packages/bridge/src/pi/plugins.ts"
+			},
+			{
+				"name": "TODO_PLUGIN",
+				"value": "@juicesharp/rpiv-todo",
+				"file": "packages/bridge/src/pi/plugins.ts"
+			},
+			{
+				"name": "TODO_TOOLS",
+				"value": [
+					"todo"
+				],
+				"file": "packages/bridge/src/pi/plugins.ts"
+			},
+			{
+				"name": "PLACEHOLDER_API_KEY",
+				"value": "air-proxy",
+				"file": "packages/bridge/src/pi/proxy-auth.ts"
+			},
+			{
+				"name": "RETRYABLE_PREFIX",
+				"value": "Stream was interrupted",
+				"file": "packages/bridge/src/pi/stream-errors.ts"
+			},
+			{
+				"name": "AGENT_TOOL",
+				"value": "Agent",
+				"file": "packages/bridge/src/pi/subagents.ts"
+			},
+			{
+				"name": "TODO_PLAN_ID",
+				"value": "main",
+				"file": "packages/bridge/src/pi/todo.ts"
+			},
+			{
+				"name": "TODO_TOOL",
+				"value": "todo",
+				"file": "packages/bridge/src/pi/todo.ts"
+			},
+			{
+				"name": "BRIDGE_TOOLS",
+				"value": [
+					"read",
+					"grep",
+					"find",
+					"ls",
+					"edit",
+					"write",
+					"bash"
+				],
+				"file": "packages/bridge/src/pi/tools.ts"
+			},
+			{
+				"name": "FETCH_CONTENT_TOOL",
+				"value": "fetch_content",
+				"file": "packages/bridge/src/pi/web-access.ts"
+			},
+			{
+				"name": "SOURCE_CHECK_TOOL",
+				"value": "source_check",
+				"file": "packages/bridge/src/pi/web-access.ts"
+			},
+			{
+				"name": "STORED_CONTENT_TOOL",
+				"value": "get_search_content",
+				"file": "packages/bridge/src/pi/web-access.ts"
+			},
+			{
+				"name": "WEB_ACCESS_PLUGIN",
+				"value": "pi-web-access",
+				"file": "packages/bridge/src/pi/web-access.ts"
+			},
+			{
+				"name": "WEB_ACCESS_TOOLS",
+				"value": [
+					"web_search",
+					"source_check",
+					"fetch_content",
+					"get_search_content"
+				],
+				"file": "packages/bridge/src/pi/web-access.ts"
+			},
+			{
+				"name": "WEB_READ_TOOLS",
+				"value": [
+					"web_search",
+					"source_check",
+					"get_search_content"
+				],
+				"file": "packages/bridge/src/pi/web-access.ts"
+			},
+			{
+				"name": "WEB_SEARCH_TOOL",
+				"value": "web_search",
+				"file": "packages/bridge/src/pi/web-access.ts"
+			}
+		],
+		"notResolved": [
+			{
+				"what": "registerProvider(bridgeProviderId(slot.id))",
+				"file": "packages/bridge/src/pi/backend.ts"
+			},
+			{
+				"what": "registerProvider(provider.providerId)",
+				"file": "packages/bridge/src/pi/backend.ts"
+			}
+		],
+		"files": [
+			{
+				"path": "src/acp/agent.ts",
+				"about": "ACP agent driver: dispatches ACP methods from the client (AIR) to an AgentBackend (core port).",
+				"exports": [
+					"AcpAgent",
+					"AcpAgentOptions",
+					"STEERING_METHOD"
+				]
+			},
+			{
+				"path": "src/acp/codec.ts",
+				"about": "",
+				"exports": [
+					"BRAVE_CONFIG_ID",
+					"ECO_CONFIG_ID",
+					"EFFORT_CONFIG_ID",
+					"EffortState",
+					"MODEL_CONFIG_ID",
+					"MODE_CONFIG_ID",
+					"MessageIds",
+					"PERMISSION_OPTIONS",
+					"decodeBraveValue",
+					"decodeClientProfile",
+					"decodeCommand",
+					"decodeEcoValue",
+					"decodeListLimit",
+					"decodeMcpServers",
+					"decodeMixValue",
+					"decodeModeValue",
+					"decodeModelValue",
+					"decodePermissionOutcome",
+					"decodePlanDecision",
+					"decodePrompt",
+					"decodeProviderBinding",
+					"decodeQuestionAnswers",
+					"decodeSkillRoots",
+					"encodeBraveOption",
+					"encodeCommands",
+					"encodeConfigOptions",
+					"encodeEffortOption",
+					"encodeHistory",
+					"encodeModeOption",
+					"encodeModelValue",
+					"encodePermissionRequest",
+					"encodePlan",
+					"encodePlanReview",
+					"encodePlanReviewDone",
+					"encodePromptResult",
+					"encodeProviderList",
+					"encodeQuestionForm",
+					"encodeSessionFailure",
+					"encodeSessionSummary",
+					"encodeToolUpdate",
+					"encodeTurnEvent",
+					"isAirClient",
+					"standaloneMessage"
+				]
+			},
+			{
+				"path": "src/acp/file-changes.ts",
+				"about": "AIR's per-turn changed-files report (`agentFileChangeReport`, Junie's",
+				"exports": [
+					"AGENT_FILE_CHANGE_REPORT",
+					"decodeFileChangeReportRequest",
+					"encodeFileChangeReport"
+				]
+			},
+			{
+				"path": "src/acp/goal.ts",
+				"about": "ACP v1 goal envelopes and the recorded typed setup form. No Pi/runtime imports.",
+				"exports": [
+					"GOAL_DESCRIPTOR",
+					"GOAL_METHOD",
+					"decodeGoalSetup",
+					"encodeGoalSetup",
+					"encodeGoalSnapshot"
+				]
+			},
+			{
+				"path": "src/acp/jsonrpc.ts",
+				"about": "Minimal JSON-RPC 2.0 peer over a message transport (newline-delimited JSON on stdio in production,",
+				"exports": [
+					"JsonObject",
+					"JsonRpcId",
+					"JsonRpcPeer",
+					"NotificationHandler",
+					"RequestHandler",
+					"RpcError",
+					"Transport"
+				]
+			},
+			{
+				"path": "src/acp/wire.ts",
+				"about": "Raw ACP v1 wire shapes as AIR and Junie use them, including JetBrains `_meta` extensions.",
+				"exports": [
+					"AirMetaEnvelope",
+					"BooleanConfigOption",
+					"ConfigOption",
+					"ContentBlock",
+					"InitializeParams",
+					"InitializeResult",
+					"PROTOCOL_VERSION",
+					"ProviderListEntry",
+					"ProvidersSetParams",
+					"SelectConfigOption",
+					"SelectGroup",
+					"SelectOption",
+					"SessionPromptParams",
+					"SessionUpdate",
+					"WithMeta"
+				]
+			},
+			{
+				"path": "src/compat/features.ts",
+				"about": "Compatibility layer: maps client-side product features (AIR `_meta.jetbrains.air.capabilities`)",
+				"exports": [
+					"AIR_FEATURE_RULES",
+					"FeatureResolution",
+					"FeatureRule",
+					"InstalledPlugin",
+					"PluginRequirement",
+					"compareVersions",
+					"resolveFeatures"
+				]
+			},
+			{
+				"path": "src/compat/goal.ts",
+				"about": "Goal support uses descriptor metadata, NOT an invented AIR capability-array string.",
+				"exports": [
+					"GoalAvailability",
+					"GoalAvailabilityFacts",
+					"resolveGoalAvailability"
+				]
+			},
+			{
+				"path": "src/core/goal.ts",
+				"about": "Neutral goal contracts. Native token accounting and the bridge's USD policy are separate units.",
+				"exports": [
+					"GoalControl",
+					"GoalPolicyState",
+					"GoalRuntimeStatus",
+					"GoalSetupRequest",
+					"GoalSetupResult",
+					"GoalSnapshot",
+					"displayedGoalStatus",
+					"validGoalObjective"
+				]
+			},
+			{
+				"path": "src/core/log.ts",
+				"about": "Tiny structured logger shared by all layers. The sink is decided by the composition root.",
+				"exports": [
+					"LogLevel",
+					"LogSink",
+					"Logger",
+					"createLogger",
+					"redactSecrets",
+					"silentLogger"
+				]
+			},
+			{
+				"path": "src/core/ports.ts",
+				"about": "Ports: what the protocol side needs from an agent implementation.",
+				"exports": [
+					"AgentBackend",
+					"BackendSession",
+					"GoalSetupAsk",
+					"PermissionAsk",
+					"PlanReviewAsk",
+					"QuestionAsk",
+					"SessionContext",
+					"TurnSink"
+				]
+			},
+			{
+				"path": "src/core/types.ts",
+				"about": "Neutral domain types shared by the ACP driver and the Pi bridge.",
+				"exports": [
+					"AgentIdentity",
+					"ApprovalMode",
+					"ClientProfile",
+					"CommandInfo",
+					"HistoryItem",
+					"McpServerSpec",
+					"MessagePhase",
+					"ModelChoice",
+					"ModelGroup",
+					"ModelMix",
+					"ModelRef",
+					"PermissionDecision",
+					"PermissionRequest",
+					"PlanDecision",
+					"PlanEntry",
+					"PlanEntryStatus",
+					"PlanReview",
+					"PlanUpdate",
+					"PromptImage",
+					"PromptInput",
+					"ProviderBinding",
+					"ProviderSlot",
+					"ProviderSlotState",
+					"Question",
+					"QuestionAnswers",
+					"QuestionForm",
+					"SessionSummary",
+					"SteerResult",
+					"SubagentEvent",
+					"SubagentState",
+					"ToolKind",
+					"ToolStatus",
+					"ToolUpdate",
+					"TurnEvent",
+					"TurnFailure",
+					"TurnResult",
+					"TurnStop"
+				]
+			},
+			{
+				"path": "src/main.ts",
+				"about": "Composition root: ACP over stdio (driver) + Pi (bridge). Started by AIR via bin/pi-air.",
+				"exports": []
+			},
+			{
+				"path": "src/pi/ask-user.ts",
+				"about": "`ask_user`: the agent asks the user questions through a client form. Copied from Junie's AskUserAgentAction",
+				"exports": [
+					"ASK_USER_DECLINED_NOTE",
+					"ASK_USER_DESCRIPTION",
+					"ASK_USER_TOOL",
+					"askUserTool",
+					"formatAnswers"
+				]
+			},
+			{
+				"path": "src/pi/backend.ts",
+				"about": "Pi bridge: implements the core AgentBackend port with Pi's SDK.",
+				"exports": [
+					"PiBackend",
+					"PiBackendOptions",
+					"titleFromPrompt"
+				]
+			},
+			{
+				"path": "src/pi/catalog.ts",
+				"about": "Fixed provider slots offered to the client. Which models a slot offers is discovered from the bound proxy",
+				"exports": [
+					"CUSTOM_MODELS_GROUP",
+					"DEFAULT_MODEL",
+					"JETBRAINS_AI_GROUP",
+					"PickerModel",
+					"SLOTS",
+					"SlotDefinition",
+					"VENDOR_ROUTES",
+					"VERTEX_PLACEHOLDER",
+					"bridgeProviderId",
+					"joinBaseUrl",
+					"keyAuthHeaders",
+					"vertexBaseUrl"
+				]
+			},
+			{
+				"path": "src/pi/discovery.ts",
+				"about": "Proxy model discovery: asks AIR's proxy which models this binding may use (an ACL decided by the",
+				"exports": [
+					"DEFAULT_DISCOVERY_TIMEOUT_MS",
+					"DiscoveryOptions",
+					"DiscoveryRequest",
+					"DiscoveryResult",
+					"ListedModel",
+					"discoverModels",
+					"listingIdMatches",
+					"parseAccountCatalog"
+				]
+			},
+			{
+				"path": "src/pi/failures.ts",
+				"about": "Turns Pi's error texts into neutral TurnFailures (category, safe title, details, recovery), like Junie's",
+				"exports": [
+					"classifyFailure",
+					"isProviderUsageLimit",
+					"safeProviderDiagnostic"
+				]
+			},
+			{
+				"path": "src/pi/goal-cost-policy.ts",
+				"about": "Instance-local guards on Pi's public model runtime; copied plugins need no bridge-specific accounting hooks.",
+				"exports": [
+					"GoalCostPolicy",
+					"installGoalCostGuard"
+				]
+			},
+			{
+				"path": "src/pi/goal-cost.ts",
+				"about": "Bridge-owned USD ledger. Native goal tokens and AIR's rounded credits are never inputs here.",
+				"exports": [
+					"GOAL_POLICY_ENTRY",
+					"GoalCostLedger",
+					"GoalPolicyRecord",
+					"goalModelPriced"
+				]
+			},
+			{
+				"path": "src/pi/goal-presentation.ts",
+				"about": "A conservative, shared live/history projection. This never changes the native transcript or tool text.",
+				"exports": [
+					"goalTool",
+					"redundantGoalTool"
+				]
+			},
+			{
+				"path": "src/pi/goal-runtime.ts",
+				"about": "The only bridge boundary to the maintained goal copy. Runtime imports stay dynamic and Node-gated.",
+				"exports": [
+					"GoalRuntimeHost",
+					"GoalRuntimePreflightOptions",
+					"GoalRuntimeSupport",
+					"goalAdapterAvailability",
+					"preflightGoalRuntime"
+				]
+			},
+			{
+				"path": "src/pi/goal-session.ts",
+				"about": "Session-lifetime derivation of the public goal runtime. Native state is the sole lifecycle authority.",
+				"exports": [
+					"GOAL_RECOVERY",
+					"GoalSession"
+				]
+			},
+			{
+				"path": "src/pi/ingrazzio.ts",
+				"about": "JetBrains' Ingrazzio API, reached through the route the client gives for the `ingrazzio` provider slot (like the",
+				"exports": [
+					"FLAG_ECO_MODE_IMPLEMENTATION",
+					"FLAG_JUNIE_MIXES",
+					"FeatureFlags",
+					"INGRAZZIO_SLOT",
+					"JUNIE_LITE",
+					"featureFlagsUrl",
+					"ingrazzioProvider",
+					"loadFeatureFlags"
+				]
+			},
+			{
+				"path": "src/pi/junie-compat.ts",
+				"about": "Junie compatibility profile: things done only so AIR's Junie-oriented assets work unchanged in Pi.",
+				"exports": [
+					"IDE_ROUTER_MCP_NAME",
+					"IDE_ROUTER_TOOL",
+					"IDE_SERVER",
+					"JUNIE_COMPAT_DEFAULTS",
+					"JUNIE_EXECUTE_TOOL_DESCRIPTION",
+					"JunieCompatOptions",
+					"ideRouterName",
+					"ideServerToolExposure",
+					"junieExecuteToolAlias"
+				]
+			},
+			{
+				"path": "src/pi/mixes.ts",
+				"about": "Junie's model mixes (its Default model group): levels such as Lite / Normal / Hard / Frontier, each a model and an",
+				"exports": [
+					"MixCatalog",
+					"MixPreset",
+					"parseMixCatalog"
+				]
+			},
+			{
+				"path": "src/pi/phases.ts",
+				"about": "Splits an assistant message's streamed text into \"commentary\" (written while working, before tool calls)",
+				"exports": [
+					"PhaseSplitter",
+					"PhaseSplitterOptions",
+					"signaturePhase"
+				]
+			},
+			{
+				"path": "src/pi/plan-mode.ts",
+				"about": "Plan mode from the @narumitw/pi-plan-mode plugin, driven by the bridge.",
+				"exports": [
+					"PLAN_COMPLETE_TOOL",
+					"PLAN_MODE_PLUGIN",
+					"PLAN_MODE_TOOLS",
+					"PluginPlanState",
+					"REVIEW_PLAN_ID",
+					"readPlanModeState",
+					"runPlanCommand"
+				]
+			},
+			{
+				"path": "src/pi/plugins.ts",
+				"about": "Pi plugins (pi packages) the bridge knows how to use. The user installs them with Pi itself",
+				"exports": [
+					"DetectedPlugin",
+					"ECO_PLANNING_TOOLS",
+					"GOAL_PLUGIN",
+					"GOAL_TOOLS",
+					"JUNIE_COST_PLUGIN",
+					"ORIGINAL_GOAL_PLUGIN",
+					"PLAN_MODE_PLUGIN",
+					"SUBAGENTS_PLUGIN",
+					"SUBAGENT_TOOLS",
+					"TODO_PLUGIN",
+					"TODO_TOOLS",
+					"WEB_ACCESS_PLUGIN",
+					"bundledPlugin",
+					"detectPlugins",
+					"genericBridgePlugins",
+					"has",
+					"pluginDisabled",
+					"pluginTools",
+					"pluginWelcomeLines"
+				]
+			},
+			{
+				"path": "src/pi/proxy-auth.ts",
+				"about": "The AIR proxy authenticates the agent through the providers/set headers (`x-air-proxy-key`, ...) and injects",
+				"exports": [
+					"PLACEHOLDER_API_KEY",
+					"withoutPlaceholderAuth"
+				]
+			},
+			{
+				"path": "src/pi/run-details-host.ts",
+				"about": "Startup facts supplied by the composition root, never discovered from a later environment read.",
+				"exports": [
+					"RunDetailsStartup",
+					"describeRunDetailsStartup"
+				]
+			},
+			{
+				"path": "src/pi/safe-commands.ts",
+				"about": "Brave mode \"Auto\": shell commands that only read are run without asking. Junie decides this with an LLM safety",
+				"exports": [
+					"isReadOnlyCommand"
+				]
+			},
+			{
+				"path": "src/pi/session-store.ts",
+				"about": "",
+				"exports": [
+					"SessionMeta",
+					"SessionStore",
+					"openPiTranscript"
+				]
+			},
+			{
+				"path": "src/pi/stream-errors.ts",
+				"about": "A response stream that breaks off mid-event is a transient failure: retry it like an interrupted stream.",
+				"exports": [
+					"RETRYABLE_PREFIX",
+					"retryBrokenStreams"
+				]
+			},
+			{
+				"path": "src/pi/subagents.ts",
+				"about": "Subagents from the @tintinweb/pi-subagents plugin, mirrored as neutral child sessions.",
+				"exports": [
+					"AGENT_TOOL",
+					"ChildGate",
+					"ChildHost",
+					"RelayOptions",
+					"SubagentRelay",
+					"installChildSessionHook",
+					"markBridgeSession",
+					"subagentModelsNote",
+					"withChildHost"
+				]
+			},
+			{
+				"path": "src/pi/todo.ts",
+				"about": "The todo list of the @juicesharp/rpiv-todo plugin as the session's plan. The plugin's `todo` tool returns the",
+				"exports": [
+					"TODO_PLAN_ID",
+					"TODO_TOOL",
+					"todoPlan"
+				]
+			},
+			{
+				"path": "src/pi/tools.ts",
+				"about": "Pi tool events -> neutral tool updates (titles, kinds, locations, output text, edit diffs).",
+				"exports": [
+					"BRIDGE_TOOLS",
+					"READ_ONLY_TOOLS",
+					"ToolTracker",
+					"toolKind",
+					"toolLocations",
+					"toolPath",
+					"toolResultText",
+					"toolTitle",
+					"uniqueLineNumber"
+				]
+			},
+			{
+				"path": "src/pi/transcript.ts",
+				"about": "One Pi session's live events -> neutral transcript events (text with phases, thoughts, tool updates). Used for the",
+				"exports": [
+					"TranscriptOptions",
+					"TranscriptStream"
+				]
+			},
+			{
+				"path": "src/pi/web-access.ts",
+				"about": "Web access from the pi-web-access plugin: web search, page/PDF/GitHub fetching, stored results, claim checks.",
+				"exports": [
+					"FETCH_CONTENT_TOOL",
+					"SOURCE_CHECK_TOOL",
+					"STORED_CONTENT_TOOL",
+					"WEB_ACCESS_PLUGIN",
+					"WEB_ACCESS_TOOLS",
+					"WEB_READ_TOOLS",
+					"WEB_SEARCH_TOOL",
+					"webToolTitle",
+					"withoutBackgroundFetch"
+				]
+			}
+		]
+	},
+	"pi-junie-goal": {
+		"name": "pi-junie-goal",
+		"version": "0.7.8",
+		"folder": "packages/goal",
+		"description": "Persistent Pi goals with observable session controls, maintained copy of pi-codex-goal 0.7.8.",
+		"role": "Pi package: loads in plain Pi (`pi -e`), and in AIR when the bridge bundles it",
+		"pi": {
+			"extensions": [
+				"./extensions"
+			],
+			"prompts": [
+				"./prompts"
+			]
+		},
+		"entryPoints": {
+			".": "./src/index.ts",
+			"./control": "./src/control.ts"
+		},
+		"node": ">=24.0.0",
+		"usesWorkspacePackages": [],
+		"usesPiPackages": [
+			"@earendil-works/pi-ai",
+			"@earendil-works/pi-coding-agent",
+			"@earendil-works/pi-tui"
+		],
+		"scripts": [
+			"check",
+			"test"
+		],
+		"registers": {
+			"commands": [
+				{
+					"name": "goal",
+					"description": "Show or manage the current Codex-style goal.",
+					"files": [
+						"packages/goal/src/commands.ts"
+					]
+				}
+			],
+			"tools": [
+				{
+					"name": "create_goal",
+					"description": "Create a Codex-style long-running goal for this pi session.",
+					"files": [
+						"packages/goal/src/tools.ts"
+					]
+				},
+				{
+					"name": "get_goal",
+					"description": "Get the current Codex-style goal and usage for this pi session.",
+					"files": [
+						"packages/goal/src/tools.ts"
+					]
+				},
+				{
+					"name": "update_goal",
+					"description": "Mark the goal complete only after the objective is achieved, waiting with a reason naming background work that will deliver its own message, or blocked with a …",
+					"files": [
+						"packages/goal/src/tools.ts"
+					]
+				}
+			],
+			"providers": [],
+			"shortcuts": [],
+			"flags": [],
+			"messageRenderers": [],
+			"events": [
+				{
+					"name": "agent_end",
+					"files": [
+						"packages/goal/src/goal-runtime-events.ts"
+					]
+				},
+				{
+					"name": "agent_start",
+					"files": [
+						"packages/goal/src/goal-runtime-events.ts"
+					]
+				},
+				{
+					"name": "before_agent_start",
+					"files": [
+						"packages/goal/src/goal-runtime-events.ts"
+					]
+				},
+				{
+					"name": "context",
+					"files": [
+						"packages/goal/src/goal-runtime-events.ts"
+					]
+				},
+				{
+					"name": "input",
+					"files": [
+						"packages/goal/src/goal-runtime-events.ts"
+					]
+				},
+				{
+					"name": "message_end",
+					"files": [
+						"packages/goal/src/goal-runtime-events.ts"
+					]
+				},
+				{
+					"name": "message_start",
+					"files": [
+						"packages/goal/src/goal-runtime-events.ts"
+					]
+				},
+				{
+					"name": "session_before_compact",
+					"files": [
+						"packages/goal/src/goal-runtime-events.ts"
+					]
+				},
+				{
+					"name": "session_compact",
+					"files": [
+						"packages/goal/src/goal-runtime-events.ts"
+					]
+				},
+				{
+					"name": "session_compact_failed",
+					"files": [
+						"packages/goal/src/goal-runtime-events.ts"
+					]
+				},
+				{
+					"name": "session_shutdown",
+					"files": [
+						"packages/goal/src/goal-runtime-events.ts"
+					]
+				},
+				{
+					"name": "session_start",
+					"files": [
+						"packages/goal/src/control.ts",
+						"packages/goal/src/goal-runtime-events.ts"
+					]
+				},
+				{
+					"name": "session_tree",
+					"files": [
+						"packages/goal/src/goal-runtime-events.ts"
+					]
+				},
+				{
+					"name": "tool_execution_end",
+					"files": [
+						"packages/goal/src/goal-runtime-events.ts"
+					]
+				},
+				{
+					"name": "turn_end",
+					"files": [
+						"packages/goal/src/goal-runtime-events.ts"
+					]
+				},
+				{
+					"name": "turn_start",
+					"files": [
+						"packages/goal/src/goal-runtime-events.ts"
+					]
+				}
+			],
+			"entryTypes": [
+				{
+					"name": "pi-codex-goal",
+					"files": [
+						"packages/goal/src/goal-persistence.ts",
+						"packages/goal/src/goal-state-controller.ts"
+					]
+				}
+			]
+		},
+		"commandsOfferedToClient": [],
+		"environment": [
+			{
+				"name": "PI_CODEX_GOAL_TOKEN_BUDGET_POLICY",
+				"files": [
+					"packages/goal/src/goal-runtime-controller.ts",
+					"packages/goal/src/tools.ts"
+				]
+			}
+		],
+		"wireMethods": [],
+		"constants": [
+			{
+				"name": "GOAL_CONTROL_API_VERSION",
+				"value": 1,
+				"file": "packages/goal/src/control.ts"
+			},
+			{
+				"name": "GOAL_COMPACTION_INPUT_EVENT",
+				"value": "pi-codex-goal:compaction-input",
+				"file": "packages/goal/src/goal-compaction.ts"
+			},
+			{
+				"name": "STATUS_INSPECTION_ONLY_CONTINUATION_REASON",
+				"value": "continuation only re-inspected goal status with no actionable progress",
+				"file": "packages/goal/src/goal-runtime-event-utils.ts"
+			},
+			{
+				"name": "CONTEXT_OVERFLOW_SIGNATURE",
+				"value": "context_overflow",
+				"file": "packages/goal/src/recovery.ts"
+			},
+			{
+				"name": "HOST_OVERFLOW_RECOVERY_REASON",
+				"value": "recovering from context overflow",
+				"file": "packages/goal/src/recovery.ts"
+			},
+			{
+				"name": "MAX_CONTEXT_COMPACTION_RETRIES",
+				"value": 1,
+				"file": "packages/goal/src/recovery.ts"
+			},
+			{
+				"name": "CONTINUATION_RETRY_MS",
+				"value": 50,
+				"file": "packages/goal/src/runtime-config.ts"
+			},
+			{
+				"name": "RUNTIME_PERSIST_INTERVAL_MS",
+				"value": 60000,
+				"file": "packages/goal/src/runtime-config.ts"
+			},
+			{
+				"name": "MIN_TOKEN_BUDGET",
+				"value": 500000,
+				"file": "packages/goal/src/state.ts"
+			},
+			{
+				"name": "CUSTOM_ENTRY_TYPE",
+				"value": "pi-codex-goal",
+				"file": "packages/goal/src/types.ts"
+			},
+			{
+				"name": "MAX_OBJECTIVE_CHARS",
+				"value": 8000,
+				"file": "packages/goal/src/types.ts"
+			}
+		],
+		"notResolved": [],
+		"files": [
+			{
+				"path": "src/clipboard.ts",
+				"about": "",
+				"exports": [
+					"ClipboardCopyResult",
+					"copyTextToClipboard"
+				]
+			},
+			{
+				"path": "src/commands.ts",
+				"about": "",
+				"exports": [
+					"CommandHost",
+					"GoalCommandContext",
+					"GoalCommandPi",
+					"handleGoalCommand",
+					"registerGoalCommand"
+				]
+			},
+			{
+				"path": "src/continuation-scheduler.ts",
+				"about": "",
+				"exports": [
+					"createContinuationScheduler"
+				]
+			},
+			{
+				"path": "src/control.ts",
+				"about": "",
+				"exports": [
+					"DeepReadonly",
+					"GOAL_CONTROL_API_VERSION",
+					"GoalControlErrorCode",
+					"GoalControlResult",
+					"GoalControlSnapshot",
+					"GoalController",
+					"GoalExtensionOptions",
+					"ThreadGoal",
+					"createGoalExtension"
+				]
+			},
+			{
+				"path": "src/format.ts",
+				"about": "",
+				"exports": [
+					"GoalToolRecord",
+					"GoalToolResponse",
+					"completionBudgetReport",
+					"formatBudget",
+					"formatCompactTokenValue",
+					"formatDuration",
+					"formatFooterStatus",
+					"formatGoalObjective",
+					"formatGoalSummary",
+					"formatInteger",
+					"formatTokenValue",
+					"goalToolResponse",
+					"remainingTokens",
+					"toToolGoal",
+					"toToolText"
+				]
+			},
+			{
+				"path": "src/goal-accounting.ts",
+				"about": "",
+				"exports": [
+					"AccountingState",
+					"AssistantTurnMessage",
+					"AssistantUsage",
+					"assistantTurnTokens",
+					"assistantTurnTokensForToolCall",
+					"createAccountingState",
+					"createGoalAccounting",
+					"isAbortedAssistantMessage",
+					"isToolUseAssistantMessage"
+				]
+			},
+			{
+				"path": "src/goal-compaction.ts",
+				"about": "",
+				"exports": [
+					"GOAL_COMPACTION_INPUT_EVENT",
+					"filterGoalCompactionInput",
+					"registerGoalCompactionFilter"
+				]
+			},
+			{
+				"path": "src/goal-delivery.ts",
+				"about": "",
+				"exports": [
+					"ActiveGoalQueuedDetails",
+					"CancelledQueuedGoalWorkDetails",
+					"GoalDeliveries",
+					"GoalDeliveryDetails",
+					"GoalDeliveryIdentity",
+					"GoalDeliveryKind",
+					"GoalDeliveryMessage",
+					"createGoalDeliveries",
+					"goalDeliveryDetails"
+				]
+			},
+			{
+				"path": "src/goal-persistence.ts",
+				"about": "",
+				"exports": [
+					"GoalPersistence",
+					"createGoalPersistence"
+				]
+			},
+			{
+				"path": "src/goal-runtime-agent-handlers.ts",
+				"about": "",
+				"exports": [
+					"createAgentEventHandlers"
+				]
+			},
+			{
+				"path": "src/goal-runtime-controller.ts",
+				"about": "",
+				"exports": [
+					"GoalRuntimeController",
+					"createGoalRuntimeController",
+					"registerGoalRuntimeController"
+				]
+			},
+			{
+				"path": "src/goal-runtime-event-handler-types.ts",
+				"about": "",
+				"exports": [
+					"GoalAccountingPort",
+					"GoalRuntimeAgentHandlerContext",
+					"GoalRuntimeContinuationPort",
+					"GoalRuntimeEventContext",
+					"GoalRuntimeEventHandlers",
+					"GoalRuntimeInputContextHandlerContext",
+					"GoalRuntimeOverflowRecoveryContext",
+					"GoalRuntimeSessionHandlerContext",
+					"GoalRuntimeStatusPort",
+					"GoalRuntimeTurnHandlerContext",
+					"MessageEndEvent",
+					"MessageEndEventResult",
+					"MessageStartEvent",
+					"ProviderLimitAutoResumePort",
+					"RecoveryRuntimePort",
+					"StaleQueuedWorkEffectContext",
+					"ToolExecutionEndEvent"
+				]
+			},
+			{
+				"path": "src/goal-runtime-event-handlers.ts",
+				"about": "",
+				"exports": [
+					"GoalRuntimeEventHandlers",
+					"MessageEndEvent",
+					"MessageStartEvent",
+					"ToolExecutionEndEvent",
+					"createGoalRuntimeEventHandlers"
+				]
+			},
+			{
+				"path": "src/goal-runtime-event-utils.ts",
+				"about": "",
+				"exports": [
+					"STATUS_INSPECTION_ONLY_CONTINUATION_REASON",
+					"applyStaleQueuedWorkEffects",
+					"getContextWindow",
+					"handleAgentErrorMessage",
+					"isGoalStatusInspectionToolName",
+					"isStatusInspectionOnlyToolRun",
+					"recordAssistantContextOverflow",
+					"runStaleQueuedWorkPlan",
+					"shouldPauseStatusInspectionOnlyContinuation"
+				]
+			},
+			{
+				"path": "src/goal-runtime-events.ts",
+				"about": "",
+				"exports": [
+					"registerGoalRuntimeEvents"
+				]
+			},
+			{
+				"path": "src/goal-runtime-input-context-handlers.ts",
+				"about": "",
+				"exports": [
+					"createInputContextEventHandlers"
+				]
+			},
+			{
+				"path": "src/goal-runtime-session-handlers.ts",
+				"about": "",
+				"exports": [
+					"createSessionEventHandlers",
+					"pendingRecoveryShutdownReason"
+				]
+			},
+			{
+				"path": "src/goal-runtime-state.ts",
+				"about": "",
+				"exports": [
+					"GoalRuntimeState",
+					"createGoalRuntimeState"
+				]
+			},
+			{
+				"path": "src/goal-runtime-status.ts",
+				"about": "",
+				"exports": [
+					"StatusContext",
+					"createGoalRuntimeStatus"
+				]
+			},
+			{
+				"path": "src/goal-runtime-turn-handlers.ts",
+				"about": "",
+				"exports": [
+					"createTurnEventHandlers"
+				]
+			},
+			{
+				"path": "src/goal-state-controller.ts",
+				"about": "",
+				"exports": [
+					"GoalStateController",
+					"createGoalStateController"
+				]
+			},
+			{
+				"path": "src/goal-transition-effects.ts",
+				"about": "",
+				"exports": [
+					"GoalTransitionEffect",
+					"GoalTransitionEffectHandlers",
+					"appendGoalTransitionEffectOnce",
+					"applyGoalTransitionEffects",
+					"mergeGoalTransitionEffects"
+				]
+			},
+			{
+				"path": "src/goal-transition.ts",
+				"about": "",
+				"exports": [
+					"GoalTransitionEffect",
+					"GoalTransitionEffectHandlers",
+					"GoalTransitionPlan",
+					"GoalTransitionRequest",
+					"applyGoalTransitionEffects",
+					"planGoalTransition",
+					"reloadGoalRuntimeEffects"
+				]
+			},
+			{
+				"path": "src/goal-validation.ts",
+				"about": "",
+				"exports": [
+					"isGoalCustomEntry",
+					"isGoalStatus",
+					"isGoalUsage",
+					"isRuntimeUsageGoalStatus",
+					"isThreadGoal"
+				]
+			},
+			{
+				"path": "src/index.ts",
+				"about": "",
+				"exports": [],
+				"defaultExport": true
+			},
+			{
+				"path": "src/prompts.ts",
+				"about": "",
+				"exports": [
+					"GOAL_TOOL_NAME_GUIDANCE",
+					"TOOL_PROMPT_GUIDELINES",
+					"budgetLimitPrompt",
+					"compactContinuationPrompt",
+					"continuationPrompt",
+					"escapeXmlText",
+					"goalToolReference"
+				]
+			},
+			{
+				"path": "src/provider-limit-auto-resume.ts",
+				"about": "",
+				"exports": [
+					"createProviderLimitAutoResumeScheduler"
+				]
+			},
+			{
+				"path": "src/queued-goal-work.ts",
+				"about": "",
+				"exports": [
+					"QueuedGoalWorkCancellation",
+					"agentEndMessagesIncludeQueuedGoalWork",
+					"cancelQueuedGoalWork",
+					"pendingStaleQueuedGoalWorkIdsFromMessages",
+					"queuedGoalDeliveryId"
+				]
+			},
+			{
+				"path": "src/recovery-adapters.ts",
+				"about": "",
+				"exports": [
+					"OverflowCheckAssistantMessage",
+					"assistantMessageForOverflowCheck"
+				]
+			},
+			{
+				"path": "src/recovery-machine.ts",
+				"about": "",
+				"exports": [
+					"GoalRecoveryMachineState",
+					"RecoveryAction",
+					"RecoveryPhase",
+					"createGoalRecoveryMachine",
+					"isRepeatOverflowCompactionDue",
+					"recoveryPhaseBlocksContinuation",
+					"recoveryPhaseNeedsUserStartTurn"
+				]
+			},
+			{
+				"path": "src/recovery-phase.ts",
+				"about": "",
+				"exports": [
+					"RecoveryPhase",
+					"applyPersistedHostOverflowUserReset",
+					"clearHostOverflowRecoveryActive",
+					"clearHostOverflowUserReset",
+					"hostOverflowRecoveringNeedsUserStartPhase",
+					"idleRecoveryPhase",
+					"recoveryPhaseBlocksContinuation",
+					"recoveryPhaseNeedsUserStartTurn"
+				]
+			},
+			{
+				"path": "src/recovery-runtime.ts",
+				"about": "",
+				"exports": [
+					"createGoalRecoveryRuntime"
+				]
+			},
+			{
+				"path": "src/recovery.ts",
+				"about": "",
+				"exports": [
+					"AssistantErrorMessage",
+					"CONTEXT_OVERFLOW_SIGNATURE",
+					"ErrorRecoveryCounters",
+					"HOST_OVERFLOW_RECOVERY_REASON",
+					"MAX_CONTEXT_COMPACTION_RETRIES",
+					"RecoveryAttention",
+					"countersForFailureSignature",
+					"createErrorRecoveryCounters",
+					"createRecoveryPausedAttention",
+					"createRecoveryPendingAttention",
+					"failureSignature",
+					"formatRecoveryAttention",
+					"isAssistantContextOverflow",
+					"isContextOverflowError",
+					"isErrorAssistantMessage",
+					"isProviderLimitError",
+					"isRecoveryPendingAttention",
+					"isRetryableTransientError",
+					"isSuccessfulAssistantTurn",
+					"reasonFromRecoveryPendingAttention",
+					"recoveryAttentionMessage",
+					"recoveryPausedAttentionMessage",
+					"recoveryPendingAttentionMessage"
+				]
+			},
+			{
+				"path": "src/runtime-config.ts",
+				"about": "",
+				"exports": [
+					"CONTINUATION_RETRY_MS",
+					"PROVIDER_LIMIT_AUTO_RESUME_MS",
+					"RUNTIME_PERSIST_INTERVAL_MS"
+				]
+			},
+			{
+				"path": "src/stale-queued-work-guard.ts",
+				"about": "",
+				"exports": [
+					"AgentEndMessage",
+					"StaleQueuedWorkEffect",
+					"StaleQueuedWorkGuard",
+					"StaleQueuedWorkLifecycleKind",
+					"StaleQueuedWorkPlan",
+					"createStaleQueuedWorkGuard"
+				]
+			},
+			{
+				"path": "src/stale-queued-work-obligations.ts",
+				"about": "",
+				"exports": [
+					"AbortingAgentEndConsumption",
+					"consumeAbortingAgentEnd",
+					"consumePendingStaleAgentEnd",
+					"markAllObligationsOlder",
+					"obligationsForStaleAbort",
+					"setAnonymousMatching"
+				]
+			},
+			{
+				"path": "src/stale-queued-work-reducer-defaults.ts",
+				"about": "",
+				"exports": [
+					"ABORTING_TURN_EVENT_DEFAULTS",
+					"AWAITING_TERMINAL_CLEANUP_EVENT_DEFAULTS",
+					"EventDefaultAction",
+					"IDLE_EVENT_DEFAULTS",
+					"LifecycleEventDefaults",
+					"OBSERVING_TURN_EVENT_DEFAULTS"
+				]
+			},
+			{
+				"path": "src/stale-queued-work-reducer.ts",
+				"about": "",
+				"exports": [
+					"AgentEndMessage",
+					"StaleQueuedWorkEffect",
+					"StaleQueuedWorkEvent",
+					"StaleQueuedWorkLifecycleKind",
+					"StaleQueuedWorkPlan",
+					"StaleQueuedWorkState",
+					"StaleQueuedWorkTransitionResult",
+					"createInitialStaleQueuedWorkState",
+					"lifecycleKindFromState",
+					"reduceStaleQueuedWork"
+				]
+			},
+			{
+				"path": "src/stale-queued-work-terminal-cleanup.ts",
+				"about": "",
+				"exports": [
+					"awaitingFromCleanup",
+					"cloneTerminalCleanup",
+					"consumePendingStaleTurnEnd",
+					"noteTerminalEvents",
+					"resolveLifecycleAfterTerminalCleanup",
+					"terminalCleanupHasPending"
+				]
+			},
+			{
+				"path": "src/stale-queued-work-types.ts",
+				"about": "",
+				"exports": [
+					"AbortingTurnState",
+					"AgentEndMessage",
+					"AgentEndObligation",
+					"AwaitingTerminalCleanupState",
+					"ObservingTurnState",
+					"StaleQueuedWorkEffect",
+					"StaleQueuedWorkEvent",
+					"StaleQueuedWorkLifecycleKind",
+					"StaleQueuedWorkPlan",
+					"StaleQueuedWorkState",
+					"StaleQueuedWorkTransitionResult",
+					"TerminalCleanup",
+					"TerminalObligationPhase"
+				]
+			},
+			{
+				"path": "src/state.ts",
+				"about": "",
+				"exports": [
+					"ApplyUsageOptions",
+					"MIN_TOKEN_BUDGET",
+					"TokenBudgetPolicy",
+					"applyUsage",
+					"canResumeGoal",
+					"clearEntry",
+					"cloneGoal",
+					"cloneUsage",
+					"createGoal",
+					"createThreadGoal",
+					"goalWithLiveUsage",
+					"goalsEquivalent",
+					"hostOverflowCapResetEntry",
+					"isAccountableGoal",
+					"isGoalCustomEntry",
+					"isGoalStatus",
+					"isGoalUsage",
+					"isRuntimeUsageGoalStatus",
+					"isThreadGoal",
+					"parseTokenBudgetPolicy",
+					"reconstructGoal",
+					"reconstructHostOverflowCapNeedsUserReset",
+					"replaceGoal",
+					"runtimeUsageEntry",
+					"setEntry",
+					"statusAfterBudgetLimit",
+					"unixSeconds",
+					"updateGoalStatus",
+					"validateObjective",
+					"validateTokenBudget"
+				]
+			},
+			{
+				"path": "src/tools.ts",
+				"about": "",
+				"exports": [
+					"ToolHost",
+					"registerGoalTools"
+				]
+			},
+			{
+				"path": "src/types.ts",
+				"about": "",
+				"exports": [
+					"CUSTOM_ENTRY_TYPE",
+					"GoalCustomEntry",
+					"GoalEntrySource",
+					"GoalResult",
+					"GoalSnapshot",
+					"GoalStatus",
+					"GoalUsage",
+					"MAX_OBJECTIVE_CHARS",
+					"RuntimeUsageGoalStatus",
+					"SessionEntryLike",
+					"ThreadGoal"
+				]
+			},
+			{
+				"path": "src/validation.ts",
+				"about": "Object-shaped input at JSON and extension-event boundaries, including legacy arrays.",
+				"exports": [
+					"isRecord"
+				]
+			},
+			{
+				"path": "extensions/index.ts",
+				"about": "",
+				"exports": [],
+				"defaultExport": true
+			}
+		]
+	},
+	"pi-junie-jetbrains-ai": {
+		"name": "pi-junie-jetbrains-ai",
+		"version": "1.0.0",
+		"folder": "packages/jetbrains-ai",
+		"description": "JetBrains AI provider for Pi (Junie's models through Ingrazzio), copied from junie-pi's pi-extension-jetbrains-ai",
+		"role": "Pi package: loads in plain Pi (`pi -e`), and in AIR when the bridge bundles it",
+		"pi": {
+			"extensions": [
+				"./src/index.ts"
+			]
+		},
+		"entryPoints": {
+			".": "./src/index.ts"
+		},
+		"node": null,
+		"usesWorkspacePackages": [],
+		"usesPiPackages": [
+			"@earendil-works/pi-ai"
+		],
+		"scripts": [
+			"check"
+		],
+		"registers": {
+			"commands": [],
+			"tools": [],
+			"providers": [
+				{
+					"name": "jetbrains-ai",
+					"files": [
+						"packages/jetbrains-ai/src/index.ts"
+					]
+				}
+			],
+			"shortcuts": [],
+			"flags": [],
+			"messageRenderers": [],
+			"events": [],
+			"entryTypes": []
+		},
+		"commandsOfferedToClient": [],
+		"environment": [
+			{
+				"name": "JUNIE_API_KEY",
+				"files": [
+					"packages/jetbrains-ai/src/oauth.ts"
+				]
+			}
+		],
+		"wireMethods": [],
+		"constants": [
+			{
+				"name": "JUNIE_API_KEY_ENV",
+				"value": "JUNIE_API_KEY",
+				"file": "packages/jetbrains-ai/src/api-key.ts"
+			}
+		],
+		"notResolved": [],
+		"files": [
+			{
+				"path": "src/api-key.ts",
+				"about": "",
+				"exports": [
+					"JUNIE_API_KEY_ENV",
+					"jetbrainsAiApiKey",
+					"junieApiKeyToAuth"
+				]
+			},
+			{
+				"path": "src/callback-server.ts",
+				"about": "",
+				"exports": [
+					"OAuthCallbackServer",
+					"startOAuthCallbackServer"
+				]
+			},
+			{
+				"path": "src/index.ts",
+				"about": "",
+				"exports": [
+					"ExtensionRegistrationApi",
+					"jetbrainsAiProvider",
+					"registerJetbrainsAiExtension"
+				],
+				"defaultExport": true
+			},
+			{
+				"path": "src/models.ts",
+				"about": "",
+				"exports": [
+					"JETBRAINS_AI_MODELS"
+				]
+			},
+			{
+				"path": "src/oauth.ts",
+				"about": "",
+				"exports": [
+					"jetbrainsAiOAuth"
+				]
+			},
+			{
+				"path": "src/provider.ts",
+				"about": "",
+				"exports": [
+					"jetbrainsAiProvider"
+				]
+			},
+			{
+				"path": "src/streams.ts",
+				"about": "",
+				"exports": [
+					"jetbrainsStreams"
+				]
+			}
+		]
+	},
+	"pi-junie-config": {
+		"name": "pi-junie-config",
+		"version": "0.1.0",
+		"folder": "packages/junie-config",
+		"description": "Junie's configuration (environment, keys, model profiles) applied to Pi",
+		"role": "Pi package: loads in plain Pi (`pi -e`), and in AIR when the bridge bundles it",
+		"pi": {
+			"extensions": [
+				"./src/index.ts"
+			]
+		},
+		"entryPoints": {
+			".": "./src/index.ts",
+			"./behavior": "./src/behavior.ts",
+			"./credentials": "./src/credentials.ts",
+			"./profile-provider": "./src/profile-provider.ts",
+			"./profiles": "./src/profiles.ts",
+			"./settings": "./src/settings.ts",
+			"./usage": "./src/usage.ts"
+		},
+		"node": null,
+		"usesWorkspacePackages": [],
+		"usesPiPackages": [
+			"@earendil-works/pi-coding-agent"
+		],
+		"scripts": [
+			"check",
+			"test"
+		],
+		"registers": {
+			"commands": [],
+			"tools": [],
+			"providers": [],
+			"shortcuts": [],
+			"flags": [],
+			"messageRenderers": [],
+			"events": [
+				{
+					"name": "agent_settled",
+					"files": [
+						"packages/junie-config/src/index.ts"
+					]
+				},
+				{
+					"name": "agent_start",
+					"files": [
+						"packages/junie-config/src/index.ts"
+					]
+				},
+				{
+					"name": "before_agent_start",
+					"files": [
+						"packages/junie-config/src/index.ts"
+					]
+				},
+				{
+					"name": "before_provider_request",
+					"files": [
+						"packages/junie-config/src/index.ts"
+					]
+				},
+				{
+					"name": "session_start",
+					"files": [
+						"packages/junie-config/src/index.ts"
+					]
+				},
+				{
+					"name": "turn_end",
+					"files": [
+						"packages/junie-config/src/index.ts"
+					]
+				}
+			],
+			"entryTypes": [
+				{
+					"name": "junie-config",
+					"files": [
+						"packages/junie-config/src/index.ts"
+					]
+				},
+				{
+					"name": "junie-exit",
+					"files": [
+						"packages/junie-config/src/index.ts"
+					]
+				}
+			]
+		},
+		"commandsOfferedToClient": [],
+		"environment": [
+			{
+				"name": "JUNIE_HOME",
+				"files": [
+					"packages/junie-config/src/index.ts"
+				]
+			},
+			{
+				"name": "JUNIE_LOG_PROMPT_USAGE",
+				"files": [
+					"packages/junie-config/src/index.ts"
+				]
+			}
+		],
+		"wireMethods": [],
+		"constants": [
+			{
+				"name": "JUNIE_CONFIG_ENTRY",
+				"value": "junie-config",
+				"file": "packages/junie-config/src/index.ts"
+			},
+			{
+				"name": "JUNIE_EXIT_ENTRY",
+				"value": "junie-exit",
+				"file": "packages/junie-config/src/index.ts"
+			},
+			{
+				"name": "PROFILE_PROVIDER_PREFIX",
+				"value": "junie-custom-",
+				"file": "packages/junie-config/src/profile-provider.ts"
+			},
+			{
+				"name": "API_TYPES",
+				"value": [
+					"OpenAICompletion",
+					"OpenAIResponses",
+					"Google",
+					"Anthropic"
+				],
+				"file": "packages/junie-config/src/profiles.ts"
+			},
+			{
+				"name": "SECRET_PLACEHOLDER",
+				"value": "<set>",
+				"file": "packages/junie-config/src/settings.ts"
+			},
+			{
+				"name": "MAX_TRACKED_PROMPTS",
+				"value": 100,
+				"file": "packages/junie-config/src/usage.ts"
+			}
+		],
+		"notResolved": [],
+		"files": [
+			{
+				"path": "src/behavior.ts",
+				"about": "Junie's behavior settings for Pi (plan step 4), resolved from the environment as Junie resolves them (`ej-core/.../agent/util/EjProperties.kt` setupFromEnvironment, junie-agent f38ae6e44c).",
+				"exports": [
+					"APPLIED_SETTINGS",
+					"JunieBehavior",
+					"RequestSettings",
+					"junieBehavior",
+					"projectStructure"
+				]
+			},
+			{
+				"path": "src/credentials.ts",
+				"about": "Junie's credentials and model choice from the environment (plan step 2), as plain data for whoever runs Pi.",
+				"exports": [
+					"JunieCredentials",
+					"JunieModelChoice",
+					"Vendor",
+					"junieCredentials",
+					"junieModelChoice"
+				]
+			},
+			{
+				"path": "src/index.ts",
+				"about": "Junie Config: runs Pi with Junie's configuration (docs/eval-parity-plan.md). - Records Junie's settings from the environment in the session, as Junie records `agent_configuration`. - Applies Junie's …",
+				"exports": [
+					"JUNIE_CONFIG_ENTRY",
+					"JUNIE_EXIT_ENTRY"
+				],
+				"defaultExport": true
+			},
+			{
+				"path": "src/profile-provider.ts",
+				"about": "A Junie custom model profile as a Pi provider (plan step 3): one provider per profile, offering its primary model.",
+				"exports": [
+					"PROFILE_PROVIDER_PREFIX",
+					"ProfileProvider",
+					"effortLevels",
+					"endpointBase",
+					"profileModelId",
+					"profileProvider",
+					"profileProviderId"
+				]
+			},
+			{
+				"path": "src/profiles.ts",
+				"about": "Junie's custom model profiles (plan step 3): `<dir>/<profileId>.json` files describing a self-hosted or third-party model, loaded with Junie's rules and turned into a Pi provider.",
+				"exports": [
+					"API_TYPES",
+					"ApiType",
+					"JunieProfile",
+					"ProfileDiscovery",
+					"ProfileModel",
+					"loadJunieProfiles",
+					"mergeBody",
+					"profileDirectories"
+				]
+			},
+			{
+				"path": "src/request-options.ts",
+				"about": "Request options Junie applies to the body of every request (plan steps 3 and 4).",
+				"exports": [
+					"withProfileOptions",
+					"withRequestSettings",
+					"withTemperature"
+				]
+			},
+			{
+				"path": "src/settings.ts",
+				"about": "Junie's settings as Junie reads them: one environment variable each, the value as given, else the default.",
+				"exports": [
+					"JUNIE_SETTINGS",
+					"JunieSetting",
+					"ResolvedSetting",
+					"SECRET_PLACEHOLDER",
+					"configurationRecord",
+					"describeJunieSettings",
+					"resolveJunieSettings"
+				]
+			},
+			{
+				"path": "src/usage.ts",
+				"about": "Usage and cost of a Pi session, per session, per model and per prompt, computed from the session's entries (so it survives restarts and needs no storage of its own), with Junie's formats (JUNIE-6310,…",
+				"exports": [
+					"MAX_TRACKED_PROMPTS",
+					"PromptUsage",
+					"SessionUsage",
+					"UsageTotals",
+					"emptyTotals",
+					"formatCost",
+					"formatCredits",
+					"formatStatsNumber",
+					"promptUsageLogMessage",
+					"reportedCost",
+					"sessionUsage",
+					"totalTokens"
+				]
+			}
+		]
+	},
+	"pi-junie-cost": {
+		"name": "pi-junie-cost",
+		"version": "0.1.0",
+		"folder": "packages/junie-cost",
+		"description": "Junie's cost savings for Pi, copied from junie-pi's pi-extension-junie-cost and adapted for pi-junie",
+		"role": "Pi package: loads in plain Pi (`pi -e`), and in AIR when the bridge bundles it",
+		"pi": {
+			"extensions": [
+				"./src/index.ts"
+			]
+		},
+		"entryPoints": {
+			".": "./src/index.ts",
+			"./router": "./src/model-mix/router.ts",
+			"./summarization-client": "./src/summarization-client.ts"
+		},
+		"node": null,
+		"usesWorkspacePackages": [],
+		"usesPiPackages": [
+			"@earendil-works/pi-ai",
+			"@earendil-works/pi-coding-agent",
+			"@earendil-works/pi-tui"
+		],
+		"scripts": [
+			"check",
+			"test"
+		],
+		"registers": {
+			"commands": [
+				{
+					"name": "junie-cost",
+					"description": "Show the summarization model used by Junie cost optimizations (no LLM call)",
+					"files": [
+						"packages/junie-cost/src/index.ts"
+					]
+				}
+			],
+			"tools": [
+				{
+					"name": "create_plan",
+					"files": [
+						"packages/junie-cost/src/index.ts"
+					]
+				},
+				{
+					"name": "report_plan",
+					"description": "Report the implementation plan and proceed to the next phase.",
+					"files": [
+						"packages/junie-cost/src/index.ts"
+					]
+				}
+			],
+			"providers": [],
+			"shortcuts": [],
+			"flags": [],
+			"messageRenderers": [],
+			"events": [
+				{
+					"name": "agent_before_settle",
+					"files": [
+						"packages/junie-cost/src/index.ts"
+					]
+				},
+				{
+					"name": "agent_settled",
+					"files": [
+						"packages/junie-cost/src/index.ts"
+					]
+				},
+				{
+					"name": "before_agent_start",
+					"files": [
+						"packages/junie-cost/src/index.ts"
+					]
+				},
+				{
+					"name": "before_provider_request",
+					"files": [
+						"packages/junie-cost/src/index.ts"
+					]
+				},
+				{
+					"name": "context",
+					"files": [
+						"packages/junie-cost/src/index.ts"
+					]
+				},
+				{
+					"name": "input",
+					"files": [
+						"packages/junie-cost/src/index.ts"
+					]
+				},
+				{
+					"name": "message_end",
+					"files": [
+						"packages/junie-cost/src/index.ts"
+					]
+				},
+				{
+					"name": "session_before_compact",
+					"files": [
+						"packages/junie-cost/src/index.ts"
+					]
+				},
+				{
+					"name": "session_shutdown",
+					"files": [
+						"packages/junie-cost/src/index.ts"
+					]
+				},
+				{
+					"name": "session_start",
+					"files": [
+						"packages/junie-cost/src/index.ts"
+					]
+				},
+				{
+					"name": "tool_call",
+					"files": [
+						"packages/junie-cost/src/index.ts"
+					]
+				},
+				{
+					"name": "tool_result",
+					"files": [
+						"packages/junie-cost/src/index.ts"
+					]
+				},
+				{
+					"name": "turn_end",
+					"files": [
+						"packages/junie-cost/src/index.ts"
+					]
+				}
+			],
+			"entryTypes": []
+		},
+		"commandsOfferedToClient": [],
+		"environment": [
+			{
+				"name": "JUNIE_BENCHMARK_RULES",
+				"files": [
+					"packages/junie-cost/src/benchmark-rules.ts"
+				]
+			}
+		],
+		"wireMethods": [],
+		"constants": [
+			{
+				"name": "BENCHMARK_RULES_ENV",
+				"value": "JUNIE_BENCHMARK_RULES",
+				"file": "packages/junie-cost/src/benchmark-rules.ts"
+			},
+			{
+				"name": "CREATE_PLAN",
+				"value": "create_plan",
+				"file": "packages/junie-cost/src/model-mix/prompts.ts"
+			},
+			{
+				"name": "ECO_MODEL_REQUIRED_ERROR",
+				"value": "Planning mode requires an Eco model to be selected.",
+				"file": "packages/junie-cost/src/model-mix/prompts.ts"
+			},
+			{
+				"name": "EMPTY_PLAN_ERROR",
+				"value": "The plan must not be empty.",
+				"file": "packages/junie-cost/src/model-mix/prompts.ts"
+			},
+			{
+				"name": "NO_ACTIVE_PLANNING_ERROR",
+				"value": "There is no active planning phase. Start one with create_plan before reporting a plan.",
+				"file": "packages/junie-cost/src/model-mix/prompts.ts"
+			},
+			{
+				"name": "PLAN_ALREADY_USED_ERROR",
+				"value": "Tool \"create_plan\" is not available. It was already used earlier in this task. Implement from the existing plan instead.",
+				"file": "packages/junie-cost/src/model-mix/prompts.ts"
+			},
+			{
+				"name": "PLAN_EXHAUSTED_ERROR",
+				"value": "ERROR: create_plan ran out of steps before reporting a plan",
+				"file": "packages/junie-cost/src/model-mix/prompts.ts"
+			},
+			{
+				"name": "PLAN_PARAMETER_DESCRIPTION",
+				"value": "Implementation plan",
+				"file": "packages/junie-cost/src/model-mix/prompts.ts"
+			},
+			{
+				"name": "REPORT_PLAN",
+				"value": "report_plan",
+				"file": "packages/junie-cost/src/model-mix/prompts.ts"
+			},
+			{
+				"name": "REPORT_PLAN_DESCRIPTION",
+				"value": "Report the implementation plan and proceed to the next phase.",
+				"file": "packages/junie-cost/src/model-mix/prompts.ts"
+			},
+			{
+				"name": "ECO_MODELS",
+				"value": [
+					{
+						"id": "claude-fable-5-1",
+						"contextWindow": 1000000,
+						"thinkingLevels": [
+							"low",
+							"medium",
+							"high"
+						]
+					},
+					{
+						"id": "claude-fable-5-2",
+						"contextWindow": 1000000,
+						"thinkingLevels": [
+							"low",
+							"medium",
+							"high"
+						]
+					},
+					{
+						"id": "claude-opus-5",
+						"contextWindow": 1000000,
+						"thinkingLevels": [
+							"low",
+							"medium",
+							"high"
+						]
+					},
+					{
+						"id": "claude-opus-5-5",
+						"contextWindow": 1000000,
+						"thinkingLevels": [
+							"medium",
+							"high"
+						]
+					},
+					{
+						"id": "gpt-5.6-sol",
+						"contextWindow": 1000000,
+						"thinkingLevels": [
+							"low",
+							"medium",
+							"high"
+						]
+					},
+					{
+						"id": "gpt-5.6-terra",
+						"contextWindow": 1000000,
+						"thinkingLevels": [
+							"low",
+							"medium",
+							"high"
+						]
+					},
+					{
+						"id": "gpt-6-sol",
+						"contextWindow": 1000000,
+						"thinkingLevels": [
+							"low",
+							"medium",
+							"high"
+						]
+					},
+					{
+						"id": "gpt-6-astra",
+						"contextWindow": 1000000,
+						"thinkingLevels": [
+							"low",
+							"medium",
+							"high"
+						]
+					},
+					{
+						"id": "gpt-6.1-sol",
+						"contextWindow": 1000000,
+						"thinkingLevels": [
+							"low",
+							"medium",
+							"high"
+						]
+					},
+					{
+						"id": "gpt-6.1-terra",
+						"contextWindow": 1050000,
+						"thinkingLevels": [
+							"medium",
+							"high"
+						]
+					},
+					{
+						"id": "grok-4.6",
+						"contextWindow": 500000,
+						"thinkingLevels": [
+							"low",
+							"medium",
+							"high"
+						]
+					},
+					{
+						"id": "grok-4.7",
+						"contextWindow": 500000,
+						"thinkingLevels": [
+							"low",
+							"medium",
+							"high"
+						]
+					}
+				],
+				"file": "packages/junie-cost/src/model-mix/router.ts"
+			},
+			{
+				"name": "ECO_PROVIDER",
+				"value": "eco",
+				"file": "packages/junie-cost/src/model-mix/router.ts"
+			},
+			{
+				"name": "IMPLEMENTATION_MODEL_IDS",
+				"value": [
+					"gpt-6-luna",
+					"claude-haiku-5-5"
+				],
+				"file": "packages/junie-cost/src/model-mix/router.ts"
+			},
+			{
+				"name": "TASK_JOURNAL",
+				"value": "task-journal",
+				"file": "packages/junie-cost/src/task-journal.ts"
+			}
+		],
+		"notResolved": [],
+		"files": [
+			{
+				"path": "src/benchmark-rules.ts",
+				"about": "",
+				"exports": [
+					"BENCHMARK_RULES_ENV",
+					"appendBenchmarkRules"
+				]
+			},
+			{
+				"path": "src/compaction-summary.ts",
+				"about": "",
+				"exports": [
+					"createCompactionHandler",
+					"renderSummary"
+				]
+			},
+			{
+				"path": "src/history-processor.ts",
+				"about": "",
+				"exports": [
+					"createUnlimitedHistoryProcessor",
+					"historyCategory",
+					"planHistoryEdits",
+					"shouldThinHistory"
+				]
+			},
+			{
+				"path": "src/index.ts",
+				"about": "",
+				"exports": [
+					"SummarizationOptions",
+					"createSummarizationClient",
+					"selectSummarizationModel"
+				],
+				"defaultExport": true
+			},
+			{
+				"path": "src/model-mix/history.ts",
+				"about": "Eco planning in the message history (COST-06): the context fold that leaves the implementation model only the plan (R12, R15), and the tools to restore when a saved session stopped mid-planning.",
+				"exports": [
+					"CreatePlanDetails",
+					"PLAN_EXHAUSTED_MARKER",
+					"foldPlanning",
+					"toolsBeforeUnfinishedPlanning"
+				]
+			},
+			{
+				"path": "src/model-mix/planner.ts",
+				"about": "Eco planning (COST-06): `create_plan` turns the start of a task into a read-only planning phase of the main session, and `report_plan` hands the plan over to the implementation. Junie runs this phase…",
+				"exports": [
+					"createModelMixPlanner"
+				]
+			},
+			{
+				"path": "src/model-mix/prompts.ts",
+				"about": "What the model reads during Eco planning (COST-06): the planning tools, the `model_mix` section of the system prompt, the instructions of both phases and the errors. Each text says what it is for, wh…",
+				"exports": [
+					"CREATE_PLAN",
+					"CREATE_PLAN_DESCRIPTION",
+					"ECO_MODEL_REQUIRED_ERROR",
+					"EMPTY_PLAN_ERROR",
+					"IMPLEMENT_FROM_PLAN",
+					"MODEL_MIX_GUIDANCE",
+					"MODEL_MIX_NO_PLAN_GUIDANCE",
+					"NO_ACTIVE_PLANNING_ERROR",
+					"OUT_OF_TURNS_WARNING",
+					"PLANNING_INSTRUCTIONS",
+					"PLAN_ALREADY_USED_ERROR",
+					"PLAN_EXHAUSTED_ERROR",
+					"PLAN_PARAMETER_DESCRIPTION",
+					"READ_ONLY_ERROR",
+					"REPORT_PLAN",
+					"REPORT_PLAN_DESCRIPTION",
+					"SUMMARY_PARAMETER_DESCRIPTION"
+				]
+			},
+			{
+				"path": "src/model-mix/router.ts",
+				"about": "Eco virtual models (COST-06): an Eco model stays the session model, and each request goes to a physical model of its pair. The primary model works on a task until the planner accepts a plan; then the…",
+				"exports": [
+					"ECO_MODELS",
+					"ECO_PROVIDER",
+					"EcoTarget",
+					"IMPLEMENTATION_MODEL_IDS",
+					"ecoModels",
+					"ecoRoute",
+					"ecoTargetFor",
+					"implementationTurn",
+					"isEcoModel",
+					"registerEcoTarget"
+				]
+			},
+			{
+				"path": "src/summarization-client.ts",
+				"about": "",
+				"exports": [
+					"SummarizationOptions",
+					"createSummarizationClient",
+					"selectSummarizationModel"
+				]
+			},
+			{
+				"path": "src/task-journal.ts",
+				"about": "",
+				"exports": [
+					"TASK_JOURNAL",
+					"TaskRecord",
+					"collectTask",
+					"compactionRetellings",
+					"createTaskJournal",
+					"displayPath",
+					"journalRecords"
+				]
+			},
+			{
+				"path": "src/tool-output-processor.ts",
+				"about": "",
+				"exports": [
+					"createToolOutputProcessor",
+					"limitOutput",
+					"limitToolInput"
+				]
+			},
+			{
+				"path": "src/utils.ts",
+				"about": "",
+				"exports": [
+					"firstAvailable"
+				]
+			}
+		]
+	},
+	"pi-junie-plugin-manager": {
+		"name": "pi-junie-plugin-manager",
+		"version": "0.1.0",
+		"folder": "packages/plugin-manager",
+		"description": "/plugins: turn installed Pi packages on and off from inside Pi",
+		"role": "Pi package: loads in plain Pi (`pi -e`), and in AIR when the bridge bundles it",
+		"pi": {
+			"extensions": [
+				"./src/index.ts"
+			]
+		},
+		"entryPoints": {
+			".": "./src/index.ts",
+			"./packages": "./src/packages.ts"
+		},
+		"node": null,
+		"usesWorkspacePackages": [],
+		"usesPiPackages": [
+			"@earendil-works/pi-coding-agent"
+		],
+		"scripts": [
+			"check",
+			"test"
+		],
+		"registers": {
+			"commands": [
+				{
+					"name": "plugins",
+					"description": "Turn installed Pi packages on or off: /plugins, /plugins off <name>, /plugins on <name>, /plugins list",
+					"files": [
+						"packages/plugin-manager/src/index.ts"
+					]
+				}
+			],
+			"tools": [],
+			"providers": [],
+			"shortcuts": [],
+			"flags": [],
+			"messageRenderers": [],
+			"events": [],
+			"entryTypes": []
+		},
+		"commandsOfferedToClient": [],
+		"environment": [],
+		"wireMethods": [],
+		"constants": [],
+		"notResolved": [],
+		"files": [
+			{
+				"path": "src/index.ts",
+				"about": "`/plugins`: turn installed Pi packages on and off from inside Pi, without `pi config` or editing settings.json.",
+				"exports": [],
+				"defaultExport": true
+			},
+			{
+				"path": "src/packages.ts",
+				"about": "The installed Pi packages (settings.json `packages`, user and project scope) and their on/off state, as pure functions over the settings entries.",
+				"exports": [
+					"InstalledPackage",
+					"PackageEntry",
+					"Scope",
+					"findPackages",
+					"isEnabled",
+					"packageName",
+					"sourceOf",
+					"withEnabled"
+				]
+			}
+		]
+	},
+	"pi-junie-run-details": {
+		"name": "pi-junie-run-details",
+		"version": "0.1.0",
+		"folder": "packages/run-details",
+		"description": "Read-only interactive process, installation, session and log diagnostics for Pi",
+		"role": "Pi package: loads in plain Pi (`pi -e`), and in AIR when the bridge bundles it",
+		"pi": {
+			"extensions": [
+				"./src/index.ts"
+			]
+		},
+		"entryPoints": {
+			".": "./src/index.ts",
+			"./diagnostics": "./src/diagnostics.ts"
+		},
+		"node": null,
+		"usesWorkspacePackages": [],
+		"usesPiPackages": [
+			"@earendil-works/pi-coding-agent",
+			"@earendil-works/pi-tui"
+		],
+		"scripts": [
+			"check",
+			"test"
+		],
+		"registers": {
+			"commands": [
+				{
+					"name": "run-details",
+					"description": "Inspect process, installation, session and existing log locations (interactive Pi only)",
+					"files": [
+						"packages/run-details/src/index.ts"
+					]
+				}
+			],
+			"tools": [],
+			"providers": [],
+			"shortcuts": [],
+			"flags": [],
+			"messageRenderers": [],
+			"events": [],
+			"entryTypes": []
+		},
+		"commandsOfferedToClient": [],
+		"environment": [
+			{
+				"name": "JUNIE_HOME",
+				"files": [
+					"packages/run-details/src/index.ts"
+				]
+			},
+			{
+				"name": "JUNIE_LOG_PROMPT_USAGE",
+				"files": [
+					"packages/run-details/src/index.ts"
+				]
+			}
+		],
+		"wireMethods": [],
+		"constants": [],
+		"notResolved": [],
+		"files": [
+			{
+				"path": "src/diagnostics.ts",
+				"about": "",
+				"exports": [
+					"DetailState",
+					"DetailValue",
+					"LogInfo",
+					"ProcessSample",
+					"RunDetailsDeps",
+					"RunDetailsHost",
+					"RunDetailsSnapshot",
+					"collectRunDetails",
+					"formatRunDetails",
+					"resolvePromptUsageLog",
+					"sampleRunDetailsProcess"
+				]
+			},
+			{
+				"path": "src/index.ts",
+				"about": "",
+				"exports": [],
+				"defaultExport": true
+			},
+			{
+				"path": "src/parent-process.ts",
+				"about": "",
+				"exports": [
+					"parentExecutable"
+				]
+			},
+			{
+				"path": "src/viewer.ts",
+				"about": "",
+				"exports": [
+					"RunDetailsViewer"
+				]
+			}
+		]
+	}
+}

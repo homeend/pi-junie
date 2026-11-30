@@ -229,6 +229,42 @@ After every `win-test`:
 Not checked: an agent entry that starts the WSL build through `wsl.exe`. AIR would send Windows paths to a Linux
 process.
 
+## Package facts
+
+`.ai/facts/` holds what the models would otherwise guess or search for: per package, the commands, tools and
+providers it registers in Pi, the Pi events it listens to, the entries it saves in the session file, the
+environment variables it reads, its import paths and exports, the lists the code declares as data (AIR's
+capability rules, the plugin and tool names the bridge knows), and one line per file. `README.md` there is the
+index, with a table of where every name lives; `packages.json` has the same facts for scripts.
+
+`scripts/dev-tools/package-facts.mjs` writes it from the source with the TypeScript compiler; no model is
+involved and nothing is written by hand. What it cannot resolve to a name (a provider id that is computed at run
+time) is listed under "Not resolved" in the sheet.
+
+| Command | What it does |
+| --- | --- |
+| `npm run facts` | writes `.ai/facts/` again; commit it with the change that caused it |
+| `npm run check` | runs `npm run facts:check` first and fails when the facts no longer match the code |
+| `npm run facts:diff -- <commit>` | what changed in the packages' surface since that commit; writes nothing |
+| `scripts/feature surface <spec>` | the same for a spec's branch, against the commit it started from |
+
+Where the process uses it:
+
+- **Spec** (`new-feature`): the writer reads the index and the sheets before the code, checks that a new name
+  is free, and gives the spec a "Surface changes" section. The auditing model is told to check the spec's claims
+  about what exists against the sheets.
+- **Implementation** (`implement-spec`): the implementer reads the sheets of the packages it touches, runs
+  `npm run facts` and reads the diff: every changed line must be something the spec asks for.
+- **Review:** each reviewer runs `npm run facts:diff` and holds every line against the spec; a surface change
+  the spec does not ask for is a finding, and stale facts fail the checks.
+- **Report and hand test:** the coordinator shows `scripts/feature surface` to the owner, and the test steps
+  cover every command, tool and capability it lists.
+
+The idea is Open Mercato's generated module fact sheets (their `module-facts.ts`): facts extracted from the
+syntax tree, only the contract surface, regenerated instead of maintained. Not copied from them: their sheets
+are built when the framework is published and can lag behind an upgraded app; ours are committed with the code
+and checked on every `npm run check`.
+
 ## What lives where
 
 | Path | What | Tracked |
@@ -241,6 +277,7 @@ process.
 | `skills-lock.json` | Which upstream skills, at which commit | yes |
 | `scripts/feature`, `.ai/review-matrix` | Helper of the `new-feature` and `implement-spec` skills (audit, approve, worktree, review, status); which model audits which | yes |
 | `scripts/dev.sh`, `scripts/pi-jbai` | Setup and the commands above; the development agent | yes |
+| `.ai/facts/` | Package facts, generated from the code by `npm run facts`: one sheet per package, an index, and `packages.json` | yes |
 | `scripts/dev-tools/` | Version of the skills installer, with its lockfile; the development agent's plugin list | yes |
 | `.ai/runs/<spec name>/` | Per spec, in the main checkout: audits and replies, the ledger, review reports, fix replies | no |
 | `.ai/reviews/` | Reports of `scripts/dev.sh audit` | no |

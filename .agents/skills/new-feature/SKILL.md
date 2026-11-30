@@ -27,10 +27,14 @@ time limit of at least ten minutes, or run them in the background and wait.
 
 ## 2. Understand and classify
 
-Read `AGENTS.md`. Find the feature in `docs/air-pi-feature-map.md` (its row says whether Pi core, a Pi plugin or
+Read `AGENTS.md`, then `.ai/facts/README.md`: the generated index of what every package registers (commands,
+tools, providers, events), saves, reads and exports. Open the sheet of each package the feature could touch
+before you read its code. Find the feature in `docs/air-pi-feature-map.md` (its row says whether Pi core, a Pi plugin or
 the bridge provides it) and in `docs/eval-parity-plan.md` if it concerns headless or eval runs. The map's status
 is where to look, not proof: confirm it in the code, and for an AIR capability in its entry in
-`packages/bridge/src/compat/features.ts`. A feature with no row (one that is not an AIR feature) is normal.
+`packages/bridge/src/compat/features.ts` (the `AIR_FEATURE_RULES` table in `.ai/facts/bridge.md`). A name the
+feature needs (a command, a tool, an environment variable, a session entry type) that is already in
+`.ai/facts/README.md`, "Where a name lives", is taken: reuse it or pick another. A feature with no row (one that is not an AIR feature) is normal.
 
 **Where it must work.** Read `references/surfaces.md` and write the surface table: each surface the feature must
 work in (plain Pi interactive, plain Pi headless, AIR), what provides its UI there, where its state is saved, how
@@ -67,7 +71,10 @@ message, before the questions: the coverage table, the options, your recommendat
 (`references/reuse-decision.md`, section 6). Wait for the answers. If the user picks another option than you
 recommended, the type and its checklist change with it.
 
-Then write the spec with the `om-spec-writing` skill. Its repo overlay (`.ai/skills/om-spec-writing/SKILL.md`)
+Then write the spec with the `om-spec-writing` skill. Give it a section "Surface changes": the commands,
+tools, events, session entry types, environment variables, protocol methods and import paths the feature adds,
+changes or removes, per package, in the words of the fact sheets, or "none". The reviewers compare the branch
+with this list (`scripts/feature surface`). Its repo overlay (`.ai/skills/om-spec-writing/SKILL.md`)
 adds this repository's sections. Put every item of the checklist into the spec as a task or an acceptance check.
 The file is `.ai/specs/{YYYY-MM-DD}-{kebab-case-title}.md`, with the line `Status: draft` right under the title.
 Something only the user can do later (for example a recording of AIR with Junie) becomes the spec's first task.

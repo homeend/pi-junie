@@ -7,8 +7,9 @@ layout and `packages/bridge/docs/spec.md` for the bridge's behaviour.
 
 ```bash
 npm ci            # once per checkout or worktree
-npm run check     # type check, all packages
+npm run check     # package facts match the code, then type check, all packages
 npm test          # all packages; no network, no keys, no live model
+npm run facts     # write .ai/facts/ again after a package's surface changed
 ```
 
 Both must pass before a change is called done. Node 22.19 or newer.
@@ -33,6 +34,11 @@ Both must pass before a change is called done. Node 22.19 or newer.
   tools read keys from the environment only. A feature that asks the user for a key keeps it only in Pi's own
   credential store (`auth.json`, or `models.json` with `$VAR` / `!command`) or leaves it to AIR's proxy; never in
   a file of ours, a log or a transcript (`.agents/skills/new-feature/references/credentials.md`).
+- **Package facts are generated.** `.ai/facts/` says what each package registers in Pi (commands, tools,
+  providers, events), saves in the session file, reads from the environment and exports, and what each file is
+  for. It is written from the code by `npm run facts`; never edit it by hand. When a change alters a package's
+  surface, run `npm run facts` and commit `.ai/facts/` in the same commit: `npm run check` fails otherwise.
+  Read a package's sheet before its code, and trust the code where the two differ.
 - **Docs are plain.** Say what was checked and what was not.
 
 ## Task router
@@ -41,6 +47,7 @@ Find every row your task touches (a task can match several) and read its files b
 
 | The task | Read first | Key rule |
 | --- | --- | --- |
+| Anything in `packages/` | `.ai/facts/README.md`, then the sheet of each package you touch | generated from the code; `npm run facts` after a surface change |
 | A new or changed feature | `.agents/skills/new-feature/SKILL.md` | spec first; one type per spec |
 | Implementing an approved spec, or continuing one | `.agents/skills/implement-spec/SKILL.md` | sub-agents edit, in the spec's worktree; the coordinator does not |
 | Runs in plain Pi and in AIR, or is not an AIR feature | `.agents/skills/new-feature/references/surfaces.md` | a surface table; a test and a hand check per surface; split specs linked by `Depends on:` |
